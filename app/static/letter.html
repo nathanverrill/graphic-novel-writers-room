@@ -271,6 +271,17 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
   <p class="note err-line"></p>
 </dialog>
 
+<dialog class="final" id="wand-dlg">
+  <h3 style="margin-top:0" id="wand-title">Change the suggestion</h3>
+  <p class="note">Say what you'd like different, e.g. “keep Grandmother's repeat”, “panel 3 silent”, “fewer captions”.
+  The suggestion is redone with this and the page's earlier notes (a few cents). Notes stay with the page until you clear them.</p>
+  <ul class="note" id="wand-notes" style="margin:.4rem 0;padding-left:1.1rem"></ul>
+  <textarea id="wand-note" rows="3" maxlength="400" style="width:100%;font:inherit;padding:.35rem .5rem"></textarea>
+  <div class="toolrow" style="margin-top:.8rem"><button id="wand-go" class="go" style="width:auto">✦ Suggest with this</button>
+  <button class="dlg-close">Cancel</button></div>
+  <p class="note err-line"></p>
+</dialog>
+
 <div class="reader" id="reader" role="dialog" aria-label="chapter">
   <div class="top"><b id="reader-title"></b><a id="reader-pdf" href="#">Download PDF</a><button id="reader-close" title="Esc">Close ✕</button></div>
   <div id="reader-pages"></div>
@@ -306,6 +317,9 @@ async function boot() {
   $("#aim").onclick = aimTails;
   $("#t-sugg").onclick = () => { suggesting = !suggesting; $("#t-sugg").setAttribute("aria-pressed", suggesting); showSuggest(); };
   $("#sugg-go").onclick = applySuggest;
+  $("#wand-go").onclick = () => { const note = $("#wand-note").value.trim();
+    if (!note) { $("#wand-dlg .err-line").textContent = "say what should change"; return; }
+    $("#wand-dlg").close(); showSuggest(true, {note}); };
   for (const b of document.querySelectorAll(".dlg-close")) b.onclick = () => b.closest("dialog").close();
   $("#edit-go").onclick = () => act("edit", "#edit-dlg");
   $("#approve-go").onclick = () => act("approve", "#approve-dlg");
@@ -446,16 +460,17 @@ function openReader(k) {
   document.body.style.overflow = "hidden";
 }
 
-async function showSuggest(ask = false) {
+let lastSuggest = null;
+async function showSuggest(ask = false, body) {
   const bar = $("#suggestbar");
   $("#stage").classList.toggle("suggesting", suggesting);
   if (!suggesting || !d) { bar.hidden = true; if (d) $("#layer").innerHTML = d.svg; return; }
   bar.hidden = false;
-  bar.innerHTML = `<span class="what">${ask ? "Reading the page and its words…" : "…"}</span>`;
+  bar.innerHTML = `<span class="what">${ask ? (body && body.note ? "Redoing the suggestion with your note…" : "Reading the page and its words…") : "…"}</span>`;
   $("#layer").innerHTML = "";
   const at = page;
   let r;
-  try { r = await api(ask ? "POST" : "GET", `/api/projects/${slug}/suggest/${page}`); }
+  try { r = await api(ask ? "POST" : "GET", `/api/projects/${slug}/suggest/${page}`, ask ? (body || {}) : undefined); }
   catch (e) { bar.innerHTML = `<span class="what">${e.message}</span><button id="sg-ask">Try again</button>`; $("#sg-ask").onclick = () => showSuggest(true); return; }
   if (at !== page || !suggesting) return;
   if (!r.suggestion) {
@@ -465,12 +480,22 @@ async function showSuggest(ask = false) {
     return;
   }
   $("#layer").innerHTML = r.svg;
-  const s = pf && pf.state;
+  lastSuggest = r.suggestion;
+  const s = pf && pf.state, sg = r.suggestion, esc = t => String(t).replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"})[c]);
+  const notes = sg.notes.length ? `<span class="why">Notes: ${sg.notes.map(esc).join(" · ")} <a href="#" id="sg-clear">clear notes</a></span>` : "";
+  const silent = sg.silent.length ? ` · panel${sg.silent.length > 1 ? "s" : ""} ${sg.silent.join(", ")} left clear` : "";
+  const bad = sg.problems.length ? `<span class="why" style="color:#c0392b">Breaks: ${sg.problems.map(esc).join("; ")}. Suggest again or change it.</span>` : "";
   bar.innerHTML = `<span class="what"><b>Suggested:</b> ${r.suggested.bubbles} bubbles, ${r.suggested.words} words
-      <span class="note">(now ${r.now.bubbles} bubbles, ${r.now.words} words)</span><span class="why">${r.suggestion.why || ""}</span></span>
-    <button id="sg-again" title="Ask again (a few cents)">Suggest again</button>
-    <button class="go" id="sg-apply" style="width:auto" ${s && s.editing ? 'disabled title="Save or discard your edits first"' : ""}>Apply…</button>`;
+      <span class="note">(now ${r.now.bubbles} bubbles, ${r.now.words} words)${silent}</span><span class="why">${esc(sg.why || "")}</span>${notes}${bad}</span>
+    <button id="sg-again" title="Ask again, keeping the page's notes (a few cents)">Suggest again</button>
+    <button id="sg-wand" title="Say what you'd like different, and suggest again (a few cents)">✦ Change…</button>
+    <button class="go" id="sg-apply" style="width:auto" ${s && s.editing ? 'disabled title="Save or discard your edits first"' : sg.problems.length ? 'disabled title="This suggestion breaks the rules: suggest again"' : ""}>Apply…</button>`;
   $("#sg-again").onclick = () => showSuggest(true);
+  $("#sg-wand").onclick = () => { $("#wand-note").value = "";
+    $("#wand-notes").innerHTML = sg.notes.map(n => `<li>${esc(n)}</li>`).join("");
+    openDlg("#wand-dlg", `Change page ${page}'s suggestion`, "#wand-title"); $("#wand-note").focus(); };
+  if ($("#sg-clear")) $("#sg-clear").onclick = async e => { e.preventDefault();
+    await api("POST", `/api/projects/${slug}/suggest/${page}/clear`); showSuggest(); };
   $("#sg-apply").onclick = () => openDlg("#sugg-dlg", `Replace page ${page}'s words with the suggestion?`, "#sugg-title");
 }
 

@@ -105,6 +105,16 @@ each book version saved by hand (`studio/book.json`). Nothing approves a page on
   the prompt change. A suggestion only cuts, shortens, merges or rewords the page's own lines (`suggest._build`
   drops any line that comes from none of them). **Apply…** replaces all the page's words at once and saves the
   next version, not approved; the words before stay in the page's history. A page being edited can't take one.
+  The script's words are the draft word for word (an edit-mode book's writing phase is told so), so this is
+  where the room's rules for words are applied: the picked writer's `voice.md`, the Rules of thumb in
+  `agents/_writers/craft.md`, and each speaker's **Voice** from characters.md plus their section of
+  `rules/vocabulary.md`. The model also places each line in the drawing's calm space and aims its tail; inside a
+  panel the spots are dealt out in reading order. The server holds every suggestion to: at most 70% of the
+  page's bubbles, fewer words, 25 words a balloon, 2 balloons and captions a panel (the location header
+  aside), and at least one panel with no words on a page of 3 panels or more. A reply that breaks them goes
+  back once with what it broke (so some pages cost two calls); one that still does is shown with its
+  problems and can't be applied. **✦ Change…** redoes the suggestion with a note ("keep Grandmother's
+  repeat"); notes stack per page, newest winning, until **clear notes**.
 - **Sunburst lettering is off** (`studio.SUNBURST_OFF`; `POST .../proof/final` answers 410). The notes below are
   from when it ran.
 

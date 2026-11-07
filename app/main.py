@@ -1636,11 +1636,25 @@ def suggest_get(slug: str, page: int):
     return _st(suggest.view, slug, page)
 
 
+class SuggestAsk(BaseModel):
+    note: str = ""
+    fresh: bool = False
+
+
 @app.post("/api/projects/{slug}/suggest/{page}")
-def suggest_make(slug: str, page: int):
-    """Ask for the page's suggested words: one look at the drawn page (a few cents)."""
+def suggest_make(slug: str, page: int, body: SuggestAsk | None = None):
+    """Ask for the page's suggested words: one look at the drawn page (a few cents). A note revises
+    the last suggestion with it and the page's earlier notes; fresh starts over without them."""
     from . import suggest
-    return _st(lambda: suggest.view(slug, page, suggest.make(slug, page)))
+    body = body or SuggestAsk()
+    return _st(lambda: suggest.view(slug, page, suggest.make(slug, page, body.note, body.fresh)))
+
+
+@app.post("/api/projects/{slug}/suggest/{page}/clear")
+def suggest_clear(slug: str, page: int):
+    """Forget the page's notes; the suggestion stays."""
+    from . import suggest
+    return _st(lambda: suggest.view(slug, page, suggest.clear_notes(slug, page)))
 
 
 @app.post("/api/projects/{slug}/suggest/{page}/apply")
