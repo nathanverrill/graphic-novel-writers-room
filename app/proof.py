@@ -3,9 +3,10 @@
 Art checked with the bubbles off and redrawn from a note; words edited in place; balloons and tails
 dragged to the right speaker - all over the drawn art, all free but the art redraws. What the proof
 says is the script: every edit rewrites the candidate script (script.md), which starts as the
-showrunner's draft. A page is locked once it is drawn (render.page locks it), and nothing - an editor,
-the page chat, a layout run, a bring back, a redraw - changes it until it is unlocked; locking it again
-keeps it as it then is. Sunburst letters locked pages only, and only when asked: it is the last step.
+showrunner's draft. A page is signed off ("locked" in the code and proof.json) once it is drawn
+(render.page signs it off), and nothing - an editor, the page chat, a layout run, a bring back, a
+redraw - changes it until it is reopened; signing it off again keeps it as it then is. Sunburst
+letters signed-off pages only, and only when asked: an optional step, the room letters every page.
 
     production/proof.json   {"pages": {"37": {"locked": true, "at": "...", "spec": {...}}}}
 """
@@ -46,7 +47,7 @@ def is_locked(slug, n):
 
 def check_unlocked(slug, n):
     if is_locked(slug, n):
-        raise ValueError(f"page {n} is approved and locked - unlock it to change it")
+        raise ValueError(f"page {n} is signed off - reopen it to change it")
 
 
 def _spec(slug, n):
@@ -55,7 +56,7 @@ def _spec(slug, n):
 
 
 def lock(slug, n):
-    """Approve page n as it is: its layout is kept as approved, and guarded."""
+    """Sign off page n as it is: its layout is kept as signed off, and guarded."""
     spec = _spec(slug, n)
     if not spec:
         raise ValueError(f"page {n} has no layout")

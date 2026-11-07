@@ -356,7 +356,7 @@ def start(slug, tags=None, pages=None, redo=False):
     locked = set(proof.locked(slug))
     specs = [s for s in book(slug) if (not pages or s["page"] in pages) and s["page"] not in locked]
     if not specs:
-        raise ValueError("every page asked for is locked - unlock a page to redraw it"
+        raise ValueError("every page asked for is signed off - reopen a page to redraw it"
                          if locked else "layouts.md has no pages yet - lay the book out first")
     ctx = {**prompts.context(slug), "slug": slug, "lettering": "layer"}
     started = []

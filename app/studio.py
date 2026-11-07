@@ -768,18 +768,42 @@ def versions(slug):
     return out
 
 
+def _copier(base, prev):
+    """shutil.copy2, except a file the newest version already holds unchanged becomes a hard link
+    to that version's copy, so an unchanged page costs no space. Unchanged: same size and time
+    (copy2 keeps the time); where the disk keeps whole seconds only (a Docker Desktop bind mount),
+    same bytes too. Safe because nothing writes into a version after it is saved."""
+    import filecmp
+
+    def copy(src, dst):
+        old = prev / os.path.relpath(src, base) if prev else None
+        if old is not None and old.is_file():
+            a, b = os.stat(src), old.stat()
+            if a.st_size == b.st_size and (a.st_mtime_ns == b.st_mtime_ns or (
+                    a.st_mtime_ns // 10**9 == b.st_mtime_ns // 10**9 and filecmp.cmp(src, old, shallow=False))):
+                try:
+                    os.link(old, dst)
+                    return dst
+                except OSError:
+                    pass
+        return shutil.copy2(src, dst)
+    return copy
+
+
 def save_version(slug, name, auto=False):
     name = (name or "").strip()[:80] or time.strftime("%b %d %H:%M")
     vid = time.strftime("%Y%m%d-%H%M%S") + "-" + (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "v")
     base, to = projects.campaign_dir(slug), _dir(slug) / "versions" / vid
+    prev = next((_dir(slug) / "versions" / v["id"] for v in versions(slug)), None)
+    copy = _copier(base, prev)
     for sub in SNAP_DIRS:
         if (base / sub).is_dir():
-            shutil.copytree(base / sub, to / sub, ignore=shutil.ignore_patterns(".*", "previous"))
+            shutil.copytree(base / sub, to / sub, ignore=shutil.ignore_patterns(".*", "previous"), copy_function=copy)
     for sub in SNAP_FILES:
         for p in (base / sub).glob("*") if (base / sub).is_dir() else []:
             if p.is_file():
                 (to / sub).mkdir(parents=True, exist_ok=True)
-                shutil.copy2(p, to / sub / p.name)
+                copy(str(p), str(to / sub / p.name))
     drawn = len(list((to / f"renders/{TAG}/art").glob("p*.png"))) if (to / f"renders/{TAG}/art").is_dir() else 0
     meta = {"id": vid, "name": name, "t": time.time(), "auto": auto, "drawn": drawn,
             "pages": len(render.book(slug))}
@@ -1249,7 +1273,7 @@ def final_letter(slug, pages):
         raise ValueError("no pages chosen")
     bad = [p for p in pages if p not in lk]
     if bad:
-        raise ValueError(f"approve and lock these pages first: {', '.join(map(str, bad))}")
+        raise ValueError(f"sign off these pages first: {', '.join(map(str, bad))}")
     if (_final.get(slug) or {}).get("state") == "running":
         raise ValueError("final lettering is already running")
     job = _final[slug] = {"state": "running", "pages": pages, "done": [], "failed": {}, "cost": 0.0,
