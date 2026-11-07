@@ -94,8 +94,11 @@
        font: 600 .62rem/1.3 ui-sans-serif, system-ui, sans-serif; letter-spacing: .03em; color: #fff;
        background: color-mix(in srgb, var(--accent) 85%, #000); padding: .05rem .35rem; border-radius: 3px; }
 .stage.bare .layer, .stage.bare #hits { display: none; }
-.stage.nonames .who { display: none; }
+.stage.nonames .who, .stage.suggesting .who { display: none; }
 .stage.closed #hits { pointer-events: none; }
+.stage.suggesting #hits { display: none; }
+.suggestbar { border-color: #7a5cc4; background: color-mix(in srgb, #7a5cc4 7%, var(--panel)); }
+.suggestbar .why { display: block; color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 .lt.closed .rail .artcard, .lt.closed .rail .addbar, .lt.closed .rail .items-card { opacity: .5; pointer-events: none; }
 .statebar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .3rem 0 .5rem; padding: .45rem .7rem;
             border: 1px solid var(--line); border-radius: 5px; background: var(--panel); font-size: .86rem; }
@@ -164,6 +167,7 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
       </span>
       <button class="tog" id="t-names" aria-pressed="true" title="N: who says each bubble">Speakers</button>
       <button id="aim" title="One look at the art points every tail at its speaker (a few cents). Bubbles stay put.">Aim tails</button>
+      <button class="tog" id="t-sugg" aria-pressed="false" title="Hide the script's words and show the words the AI suggests for this page: fewer, shorter, leaning on the drawing">Show Suggested</button>
       <span class="spacer" style="flex:1"></span>
       <span class="note" id="book-ver" title="The book version being worked on: page versions are numbered from it"></span>
       <button id="book-save" title="Save the whole book as it stands - art, words, versions and approvals - under a name">Save version…</button>
@@ -173,6 +177,7 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
     <div id="pages"></div>
     <div class="pagehead"><h2 id="ptitle"></h2><span class="note">◀ ▶ arrow keys for the previous and next page · a dot marks pages worked on in the page editor</span></div>
     <div class="statebar" id="statebar"></div>
+    <div class="statebar suggestbar" id="suggestbar" hidden></div>
     <div class="stage" id="stage">
       <div class="noart" id="noart" hidden>no rendered art for this page yet — the layer is shown on white</div>
       <img id="art" alt="" draggable="false">
@@ -257,6 +262,15 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
   <p class="note err-line"></p>
 </dialog>
 
+<dialog class="final" id="sugg-dlg">
+  <h3 style="margin-top:0" id="sugg-title">Apply the suggestion</h3>
+  <p class="note">The page's words are replaced by the suggested ones, all at once, and saved as the page's next version,
+  not approved. The words it has now stay in the page's history.</p>
+  <div class="toolrow" style="margin-top:.8rem"><button id="sugg-go" class="go" style="width:auto">Apply</button>
+  <button class="dlg-close">Cancel</button></div>
+  <p class="note err-line"></p>
+</dialog>
+
 <div class="reader" id="reader" role="dialog" aria-label="chapter">
   <div class="top"><b id="reader-title"></b><a id="reader-pdf" href="#">Download PDF</a><button id="reader-close" title="Esc">Close ✕</button></div>
   <div id="reader-pages"></div>
@@ -274,6 +288,7 @@ const api = async (method, path, body) => {
 let slug = new URLSearchParams(location.search).get("p") || localStorage.getItem("letter-camp") || "",
     tag = localStorage.getItem("letter-tag") || "sunburst";
 let pages = [], page = null, d = null, sel = null, editing = false, pf = null, book = {pages: {}, approved: [], editing: [], major: 1};
+let suggesting = false;    // Show Suggested: the AI's words over the art instead of the script's
 let pins = [];      // notes on the art for the next redraw: {x, y, text} as page fractions, kept per page in this browser
 
 // ---- loading ---------------------------------------------------------------
@@ -289,6 +304,8 @@ async function boot() {
   $("#v-bub").onclick = () => view(true);
   $("#t-names").onclick = () => toggle("t-names", "nonames");
   $("#aim").onclick = aimTails;
+  $("#t-sugg").onclick = () => { suggesting = !suggesting; $("#t-sugg").setAttribute("aria-pressed", suggesting); showSuggest(); };
+  $("#sugg-go").onclick = applySuggest;
   for (const b of document.querySelectorAll(".dlg-close")) b.onclick = () => b.closest("dialog").close();
   $("#edit-go").onclick = () => act("edit", "#edit-dlg");
   $("#approve-go").onclick = () => act("approve", "#approve-dlg");
@@ -429,6 +446,47 @@ function openReader(k) {
   document.body.style.overflow = "hidden";
 }
 
+async function showSuggest(ask = false) {
+  const bar = $("#suggestbar");
+  $("#stage").classList.toggle("suggesting", suggesting);
+  if (!suggesting || !d) { bar.hidden = true; if (d) $("#layer").innerHTML = d.svg; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<span class="what">${ask ? "Reading the page and its words…" : "…"}</span>`;
+  $("#layer").innerHTML = "";
+  const at = page;
+  let r;
+  try { r = await api(ask ? "POST" : "GET", `/api/projects/${slug}/suggest/${page}`); }
+  catch (e) { bar.innerHTML = `<span class="what">${e.message}</span><button id="sg-ask">Try again</button>`; $("#sg-ask").onclick = () => showSuggest(true); return; }
+  if (at !== page || !suggesting) return;
+  if (!r.suggestion) {
+    bar.innerHTML = `<span class="what">No suggestion for page ${page} yet. One look at the page: a few cents.</span>
+      <button class="go" id="sg-ask" style="width:auto">Suggest words</button>`;
+    $("#sg-ask").onclick = () => showSuggest(true);
+    return;
+  }
+  $("#layer").innerHTML = r.svg;
+  const s = pf && pf.state;
+  bar.innerHTML = `<span class="what"><b>Suggested:</b> ${r.suggested.bubbles} bubbles, ${r.suggested.words} words
+      <span class="note">(now ${r.now.bubbles} bubbles, ${r.now.words} words)</span><span class="why">${r.suggestion.why || ""}</span></span>
+    <button id="sg-again" title="Ask again (a few cents)">Suggest again</button>
+    <button class="go" id="sg-apply" style="width:auto" ${s && s.editing ? 'disabled title="Save or discard your edits first"' : ""}>Apply…</button>`;
+  $("#sg-again").onclick = () => showSuggest(true);
+  $("#sg-apply").onclick = () => openDlg("#sugg-dlg", `Replace page ${page}'s words with the suggestion?`, "#sugg-title");
+}
+
+async function applySuggest() {
+  $("#sugg-go").disabled = true;
+  try {
+    const r = await api("POST", `/api/projects/${slug}/suggest/${page}/apply`);
+    $("#sugg-dlg").close();
+    suggesting = false;
+    $("#t-sugg").setAttribute("aria-pressed", "false");
+    $("#said").textContent = `suggestion applied: version ${r.version}, not approved`;
+    await loadStrip();
+    await loadPage();
+  } catch (e) { $("#sugg-dlg .err-line").textContent = e.message; $("#sugg-go").disabled = false; }
+}
+
 function closeReader() {
   $("#reader").classList.remove("on");
   document.body.style.overflow = "";
@@ -453,6 +511,7 @@ async function loadPage() {
   art.onerror = () => { art.hidden = true; $("#noart").hidden = false; };
   art.src = `/api/projects/${slug}/render/${tag}/art/p${String(page).padStart(2, "0")}.png?${pf && pf.fix && pf.fix.state === "done" ? "f" : ""}${Date.now()}`;
   $("#layer").innerHTML = d.svg;
+  showSuggest();
   drawHits();
   drawPins();
   drawRail();

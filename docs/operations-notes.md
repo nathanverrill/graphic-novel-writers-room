@@ -99,6 +99,12 @@ each book version saved by hand (`studio/book.json`). Nothing approves a page on
   **Download PDF** there, and **Book PDF** in the top bar, make the composites: the art with the room's
   lettering, no AI call, a summary page first, and each page marked with its version and whether it is
   approved or being edited.
+- **Show Suggested** (desk toolbar) hides the script's words and shows the words the AI suggests for the page:
+  fewer and shorter, leaning on the drawing. **Suggest words** is one look at the page by Opus (about $0.05,
+  about 20 s); the answer is kept in `renders/sunburst/suggestions/pNN.json` until the page's words, its art or
+  the prompt change. A suggestion only cuts, shortens, merges or rewords the page's own lines (`suggest._build`
+  drops any line that comes from none of them). **Apply…** replaces all the page's words at once and saves the
+  next version, not approved; the words before stay in the page's history. A page being edited can't take one.
 - **Sunburst lettering is off** (`studio.SUNBURST_OFF`; `POST .../proof/final` answers 410). The notes below are
   from when it ran.
 

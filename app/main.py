@@ -1629,6 +1629,28 @@ def proof_final(slug: str):
     raise HTTPException(410, studio.SUNBURST_OFF)
 
 
+@app.get("/api/projects/{slug}/suggest/{page}")
+def suggest_get(slug: str, page: int):
+    """The page's suggested words, when it has some for its words and art as they are now."""
+    from . import suggest
+    return _st(suggest.view, slug, page)
+
+
+@app.post("/api/projects/{slug}/suggest/{page}")
+def suggest_make(slug: str, page: int):
+    """Ask for the page's suggested words: one look at the drawn page (a few cents)."""
+    from . import suggest
+    return _st(lambda: suggest.view(slug, page, suggest.make(slug, page)))
+
+
+@app.post("/api/projects/{slug}/suggest/{page}/apply")
+def suggest_apply(slug: str, page: int):
+    """Replace the page's words with its suggestion, saved as the next version, not approved."""
+    from . import suggest
+    out = _st(suggest.apply, slug, page)
+    return out
+
+
 @app.get("/api/projects/{slug}/composite/{page}.png")
 def composite_page(slug: str, page: int, w: int = 0):
     """The page as it stands: the art with the room's lettering over it (the art alone until it is
