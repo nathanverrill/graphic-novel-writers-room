@@ -386,7 +386,7 @@ def write_artifact(slug, name, content, desk=PROD):
     the proof keep their layout blocks whoever writes layouts.md."""
     if name == "layouts.md" and desk == PROD:
         from . import proof
-        content = proof.keep_locked(slug, content)
+        content = proof.keep_saved(slug, content)
     (project_dir(slug, desk) / check_name(name)).write_text(content)
 
 
@@ -507,9 +507,9 @@ def restore_version(slug, version, desk=PROD):
             p.unlink()
     for name, src in files.items():
         shutil.copyfile(src, root / name)
-    if desk == PROD and "layouts.md" in files:      # approved pages keep their layouts
+    if desk == PROD and "layouts.md" in files:      # pages not being edited keep their saved layouts
         from . import proof
-        (root / "layouts.md").write_text(proof.keep_locked(slug, (root / "layouts.md").read_text()))
+        (root / "layouts.md").write_text(proof.keep_saved(slug, (root / "layouts.md").read_text()))
 
 
 class Round:
@@ -576,7 +576,7 @@ class Round:
         check_name(name)
         if name == "layouts.md" and self.root == project_dir(self.slug, PROD):
             from . import proof
-            content = proof.keep_locked(self.slug, content)      # approved pages keep their layouts
+            content = proof.keep_saved(self.slug, content)      # pages not being edited keep their saved layouts
         with self._lock:
             (self.root / name).write_text(content)
             self.path(name).write_text(content)

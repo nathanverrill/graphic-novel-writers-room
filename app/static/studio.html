@@ -876,7 +876,7 @@
     main.innerHTML = `<div style="display:grid;gap:1rem">
       <div class="card"><h2>Save this version</h2><div class="row"><input id="vname" placeholder="A short name, e.g. “first full draw”" style="flex:1;min-width:12rem">
         <button class="go" id="vsave">Save</button></div><p class="small muted">Keeps the material, script and every drawn page as they are now.</p><div class="msg" id="vmsg"></div></div>
-      <div class="vers">${st.versions.map((v) => `<div class="card ver"><div><b>${esc(v.name)}</b> <span class="muted small">${when(v.t)} · ${v.drawn} pages drawn${v.auto ? " · saved automatically" : ""}</span></div>
+      <div class="vers">${st.versions.map((v) => `<div class="card ver"><div><b>${v.number ? `Version ${v.number} · ` : ""}${esc(v.name)}</b> <span class="muted small">${when(v.t)} · ${v.drawn} pages drawn${v.auto ? " · saved automatically" : ""}</span></div>
         <div class="row"><button class="quiet" data-cmp="${esc(v.id)}">Compare with now</button><button class="warn" data-back="${esc(v.id)}">Bring back</button></div></div>`).join("")
         || `<div class="empty">No versions yet.</div>`}</div>
       <div id="cmp"></div></div>`;

@@ -119,7 +119,7 @@ def restore(slug, n):
     if running(slug):
         raise ValueError("wait for the drawing to finish first")
     from . import proof
-    proof.check_unlocked(slug, n)      # an approved page is not swapped for an older one
+    proof.check_editing(slug, n)      # only a page being edited takes back an older drawing
     src = _earlier(slug, n)
     if not src:
         raise FileNotFoundError(f"no earlier drawing of page {n}")
@@ -137,10 +137,5 @@ def restore(slug, n):
     if words.is_file():
         from . import lettering
         lettering.write_spec(slug, n, json.loads(words.read_text()))
-        words.unlink()
-    for kind in KINDS:     # this page's copy is back in place; the one just kept
-        _png(src / kind, n).unlink(missing_ok=True)    # replaces it. Other pages' copies stay
-    for d in (*(src / k for k in (*KINDS, "layout")), src):
-        if d.is_dir() and not any(d.iterdir()):
-            d.rmdir()
+    proof.keep_drawing(slug, n, "brought-back")     # every drawing is kept: nothing here is deleted
     return status(slug)

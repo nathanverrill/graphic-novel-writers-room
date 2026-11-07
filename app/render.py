@@ -240,9 +240,13 @@ def page(slug, tag, spec, ctx, key):
         (d / f"p{n:02d}.png").write_bytes(art)
         _update(slug, tag, n, cost=cost, error=None, sfx_art=bool(sfx),
                 check={"pass": report["pass"], "problems": report["problems"], "tries": len(report["attempts"])})
-        after_drawing(slug, tag, n, redo=True)
         from . import proof
-        proof.lock(slug, n)
+        with proof.system(slug, n):      # the room places and letters the page it just drew
+            after_drawing(slug, tag, n, redo=True)
+        if proof.page(slug, n):
+            proof.keep_drawing(slug, n, "redrawn")
+        else:
+            proof.first_version(slug, n)
         seconds = round(time.time() - _page_started(slug, tag, n))
         _update(slug, tag, n, state="done", stage=None, seconds=seconds)
         usage.ledger(slug, "renderer", "page", MODELS[tag], cost, seconds, page=n,
@@ -353,11 +357,11 @@ def start(slug, tags=None, pages=None, redo=False):
     if not key:
         raise ValueError("no OpenRouter key: save one in the room's model settings")
     from . import proof
-    locked = set(proof.locked(slug))
-    specs = [s for s in book(slug) if (not pages or s["page"] in pages) and s["page"] not in locked]
+    closed = proof.closed(slug)
+    specs = [s for s in book(slug) if (not pages or s["page"] in pages) and s["page"] not in closed]
     if not specs:
-        raise ValueError("every page asked for is signed off - reopen a page to redraw it"
-                         if locked else "layouts.md has no pages yet - lay the book out first")
+        raise ValueError("every page asked for is drawn and not being edited - choose Edit… on a page to redraw it"
+                         if closed else "layouts.md has no pages yet - lay the book out first")
     ctx = {**prompts.context(slug), "slug": slug, "lettering": "layer"}
     started = []
     for tag in tags or list(MODELS):

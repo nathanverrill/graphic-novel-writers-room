@@ -1556,41 +1556,50 @@ def _st(fn, *args):
         raise HTTPException(409, str(e))
 
 
-# ---- the proof: the page made right cheaply, approved and locked, then lettered by Sunburst last (app/proof.py) ----
+# ---- the proof: each drawn page a version - Edit, Save, Discard, Approve (app/proof.py) ----
 
 from . import proof  # noqa: E402
 
 
 @app.get("/api/projects/{slug}/proof")
 def proof_book(slug: str):
-    """Which pages are approved, the book's chapters, the pages worked on in the page editor (newest
-    first), and the final lettering's progress."""
+    """Every page's version, approval and edit, the book version being worked on, the chapters,
+    and the pages worked on in the page editor (newest first)."""
     d = studio._dir(slug) / "pages"
     worked = [int(f.stem[1:]) for f in sorted(d.glob("p*.json"), key=lambda f: -f.stat().st_mtime)] if d.is_dir() else []
-    return {**not_found(proof.status, slug), "chapters": studio.chapters(slug), "worked": worked,
-            "final": studio.final_state(slug)}
+    return {**not_found(proof.status, slug), "chapters": studio.chapters(slug), "worked": worked}
 
 
 @app.get("/api/projects/{slug}/proof/{page}")
 def proof_page(slug: str, page: int):
-    """One page's proof state: locked or not, the showrunner's draft of it, an art redraw running."""
+    """One page's state: its version, approved or not, being edited or not; the showrunner's draft of
+    it; an art redraw running."""
     st = (render.status(slug)["models"].get(studio.TAG, {}).get("pages", {}).get(str(page)) or {})
-    return {"page": page, "locked": proof.is_locked(slug, page), "draft": not_found(proof.draft, slug, page),
+    return {"page": page, "state": proof.page_status(slug, page), "open": proof.is_open(slug, page),
+            "draft": not_found(proof.draft, slug, page),
             "fix": studio._fix_jobs.get((slug, page)) or {},
             "progress": {k: st.get(k) for k in ("state", "stage", "attempt", "started")},
             "check": st.get("check") or {}, "error": st.get("error")}
 
 
-@app.post("/api/projects/{slug}/proof/{page}/lock")
-def proof_lock(slug: str, page: int):
-    out = not_found(proof.lock, slug, page)
-    _quiet(proof.write_candidate, slug)
-    return out
+@app.post("/api/projects/{slug}/proof/{page}/edit")
+def proof_edit(slug: str, page: int):
+    return _st(proof.edit, slug, page)
 
 
-@app.post("/api/projects/{slug}/proof/{page}/unlock")
-def proof_unlock(slug: str, page: int):
-    return not_found(proof.unlock, slug, page)
+@app.post("/api/projects/{slug}/proof/{page}/save")
+def proof_save(slug: str, page: int):
+    return _st(proof.save, slug, page)
+
+
+@app.post("/api/projects/{slug}/proof/{page}/discard")
+def proof_discard(slug: str, page: int):
+    return _st(proof.discard, slug, page)
+
+
+@app.post("/api/projects/{slug}/proof/{page}/approve")
+def proof_approve(slug: str, page: int):
+    return _st(proof.approve, slug, page)
 
 
 class ProofArt(BaseModel):
@@ -1609,20 +1618,40 @@ def proof_art(slug: str, page: int, body: ProofArt):
 def proof_place(slug: str, page: int, tails_only: bool = True):
     """One look at the drawn page aims every tail at its speaker - and, with tails_only=false, puts
     every balloon in calm space too (a few cents). A starting point to correct by hand."""
-    not_found(proof.check_unlocked, slug, page)
+    _st(proof.check_editing, slug, page)
     result = render.place_lettering(slug, studio.TAG, [page], redo=True, tails_only=tails_only)
     _proof_changed(slug, page)
     return {"result": result, **_lettering(slug, page)}
 
 
-class ProofFinal(BaseModel):
-    pages: list[int]
-
-
 @app.post("/api/projects/{slug}/proof/final")
-def proof_final(slug: str, body: ProofFinal):
-    """The last step: Sunburst letters these approved pages."""
-    return _st(studio.final_letter, slug, body.pages)
+def proof_final(slug: str):
+    raise HTTPException(410, studio.SUNBURST_OFF)
+
+
+@app.get("/api/projects/{slug}/composite/{page}.png")
+def composite_page(slug: str, page: int, w: int = 0):
+    """The page as it stands: the art with the room's lettering over it (the art alone until it is
+    lettered). With w, a JPEG that wide - the chapter reader, over the internet."""
+    p = studio.composite(slug, page)
+    if not p:
+        raise HTTPException(404, "not drawn yet")
+    if not w:
+        return FileResponse(p, headers={"Cache-Control": "no-cache"})
+    from PIL import Image
+    im = Image.open(p).convert("RGB")
+    im.thumbnail((min(max(w, 200), 2000), 10_000))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/projects/{slug}/composite.pdf")
+def composite_pdf(slug: str, first: int = 1, last: int = 999):
+    """Pages first..last as they stand - composites, no AI calls - each marked with its version and
+    whether it is approved or being edited, after a page that sums them up."""
+    pdf, name = _st(studio.composite_pdf, slug, first, last)
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})
 
 
 @app.get("/studio")

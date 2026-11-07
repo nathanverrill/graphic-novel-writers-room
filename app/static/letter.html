@@ -24,7 +24,7 @@
 .hit:active { cursor: grabbing; }
 #pins { position: absolute; inset: 0; pointer-events: none; display: none; }
 .stage.bare #pins { display: block; }
-.stage.bare:not(.locked) { cursor: crosshair; }
+.stage.bare:not(.closed) { cursor: crosshair; }
 .pin { position: absolute; transform: translate(-50%, -50%); width: 1.6rem; height: 1.6rem; border-radius: 50%;
        background: var(--accent); color: #fff; font: 700 .8rem/1.6rem ui-sans-serif, system-ui; text-align: center;
        border: 2px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; }
@@ -50,7 +50,6 @@
 .stage .busy { position: absolute; inset: 0; display: none; place-items: start center; padding-top: 2rem; background: rgba(0,0,0,.28); pointer-events: none; }
 .stage.redrawing .busy { display: grid; }
 .stage .busy span { background: #fff; padding: .5rem .9rem; border-radius: 6px; font-weight: 600; font-size: .9rem; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
-.toolrow button#lock.on { background: var(--panel); color: var(--ok); border: 1px solid var(--ok); }
 .quietlink { font-size: .82rem; color: var(--muted); align-self: center; }
 .aimline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .aimline line { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
@@ -96,7 +95,30 @@
        background: color-mix(in srgb, var(--accent) 85%, #000); padding: .05rem .35rem; border-radius: 3px; }
 .stage.bare .layer, .stage.bare #hits { display: none; }
 .stage.nonames .who { display: none; }
-.stage.locked #hits { pointer-events: none; }
+.stage.closed #hits { pointer-events: none; }
+.lt.closed .rail .artcard, .lt.closed .rail .addbar, .lt.closed .rail .items-card { opacity: .5; pointer-events: none; }
+.statebar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .3rem 0 .5rem; padding: .45rem .7rem;
+            border: 1px solid var(--line); border-radius: 5px; background: var(--panel); font-size: .86rem; }
+.statebar.approved { border-color: var(--ok); }
+.statebar.editing { border-color: var(--accent); }
+.statebar .what { flex: 1; }
+.statebar button { font: inherit; font-size: .82rem; padding: .3rem .7rem; border-radius: 4px; cursor: pointer; }
+.statebar a { font-size: .8rem; color: var(--muted); }
+#pages button.approved { box-shadow: inset 0 -3px 0 var(--ok); }
+#pages button.editing { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chap .view { font-size: .72rem; color: var(--muted); margin-left: .4rem; }
+.chap .count { font-size: .7rem; color: var(--muted); margin-left: .3rem; }
+.reader { position: fixed; inset: 0; z-index: 50; background: #1b1b1b; overflow-y: auto; display: none; }
+.reader.on { display: block; }
+.reader .top { position: sticky; top: 0; display: flex; gap: 1rem; align-items: center; padding: .6rem 1rem;
+               background: rgba(20,20,20,.94); color: #eee; font-size: .9rem; z-index: 1; }
+.reader .top b { flex: 1; }
+.reader .top a, .reader .top button { color: #eee; font: inherit; background: none; border: 1px solid #666; border-radius: 4px; padding: .3rem .7rem; cursor: pointer; text-decoration: none; }
+.reader figure { margin: 1.2rem auto; max-width: min(900px, 94vw); }
+.reader img { width: 100%; display: block; background: #333; }
+.reader figcaption { color: #bbb; font-size: .8rem; display: flex; justify-content: space-between; padding: .3rem .1rem; }
+.reader figcaption .no { color: #ff8a80; }
+.reader figcaption .ok { color: #8bd48f; }
 .lockbar { display: none; margin: 0 0 .6rem; padding: .45rem .7rem; border-radius: 4px; font-size: .85rem;
            background: color-mix(in srgb, var(--ok) 14%, transparent); border: 1px solid var(--ok); }
 .lockbar.on { display: block; }
@@ -117,7 +139,6 @@
 .toolrow button:not(.go) { font: inherit; font-size: .82rem; padding: .3rem .6rem; border: 1px solid var(--line);
                   border-radius: 4px; background: var(--panel); color: var(--ink); cursor: pointer; }
 .toolrow button:disabled { opacity: .5; cursor: default; }
-#pages button.locked { box-shadow: inset 0 -3px 0 var(--ok); }
 .it .edited { font-size: .66rem; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 .3rem; }
 .artcard textarea { font: inherit; font-size: .88rem; width: 100%; min-height: 4.2rem; padding: .4rem .5rem;
                     border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
@@ -144,13 +165,14 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
       <button class="tog" id="t-names" aria-pressed="true" title="N: who says each bubble">Speakers</button>
       <button id="aim" title="One look at the art points every tail at its speaker (a few cents). Bubbles stay put.">Aim tails</button>
       <span class="spacer" style="flex:1"></span>
+      <span class="note" id="book-ver" title="The book version being worked on: page versions are numbered from it"></span>
+      <button id="book-save" title="Save the whole book as it stands - art, words, versions and approvals - under a name">Save version…</button>
       <a class="quietlink" id="versions" href="#" title="Every saved version of the book: compare one with now, or bring it back">Versions</a>
-      <button id="final" title="Optional: Sunburst letters signed-off pages whole, instead of the room's lettering">Render Lettering…</button>
-      <button class="go" id="lock" style="width:auto" title="Keep this page as it is and save a version of the book">Sign Off…</button>
+      <a class="quietlink" id="book-pdf" href="#" title="The whole book as it stands, each page marked with its version and approval">Book PDF</a>
     </div>
     <div id="pages"></div>
     <div class="pagehead"><h2 id="ptitle"></h2><span class="note">◀ ▶ arrow keys for the previous and next page · a dot marks pages worked on in the page editor</span></div>
-    <div class="lockbar" id="lockbar">✓ Signed off. Its words, speakers, placement and art stay as they are. <a href="#" id="unlock">Reopen to edit</a>, then sign it off again when you are done.</div>
+    <div class="statebar" id="statebar"></div>
     <div class="stage" id="stage">
       <div class="noart" id="noart" hidden>no rendered art for this page yet — the layer is shown on white</div>
       <img id="art" alt="" draggable="false">
@@ -184,7 +206,7 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
       above — or click it to drop mid-page. <b>location</b> is a place-and-time header;
       <b>sfx</b> is display lettering.</div>
     </div>
-    <div class="card">
+    <div class="card items-card">
       <h3>On the page</h3>
       <div class="rail" id="items"></div>
     </div>
@@ -198,25 +220,47 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
   </aside>
 </div>
 
-<dialog class="final" id="sign-dlg">
-  <h3 style="margin-top:0" id="sign-title">Sign off</h3>
-  <p class="note">The page stays as it is: its words, placement and art can't change until it is reopened. A version of
-  the whole book is saved too, so you can bring this moment back from Versions.</p>
-  <input id="sign-name" style="width:100%;font:inherit;padding:.35rem .5rem" maxlength="80">
-  <div class="toolrow" style="margin-top:.8rem"><button id="sign-go" class="go" style="width:auto">Sign off</button>
-  <button id="sign-close">Cancel</button></div>
-  <p class="note" id="sign-said"></p>
+<dialog class="final" id="edit-dlg">
+  <h3 style="margin-top:0" id="edit-title">Edit</h3>
+  <p class="note"><b>Revise the art:</b> switch to <b>Art only</b>, click the drawing where something's wrong, say what to change,
+  then <b>Redraw the art</b>. <b>Revise the bubbles:</b> drag them, double-click to change the words, aim the tails.</p>
+  <p class="note">Every change saves as you go. <b>Save</b> when you're done: that records the next version.
+  <b>Approve</b> once it's saved and ready.</p>
+  <div class="toolrow" style="margin-top:.8rem"><button id="edit-go" class="go" style="width:auto">Start editing</button>
+  <button class="dlg-close">Cancel</button></div>
+  <p class="note err-line"></p>
 </dialog>
 
-<dialog class="final" id="final-dlg">
-  <h3 style="margin-top:0">Render lettering</h3>
-  <p class="note">Optional. The room already letters every page. This has Sunburst letter signed-off pages whole instead,
-  from their words and placement, about $0.50–0.85 a page.</p>
-  <div id="final-pages" class="note"></div>
-  <div class="toolrow" style="margin-top:.8rem"><button id="final-go" class="go" style="width:auto">Render lettering</button>
-  <button id="final-close">Close</button></div>
-  <p class="note" id="final-said"></p>
+<dialog class="final" id="approve-dlg">
+  <h3 style="margin-top:0" id="approve-title">Approve</h3>
+  <p class="note">This approves the page as saved: its art and its bubbles. Revise it later to change it.</p>
+  <div class="toolrow" style="margin-top:.8rem"><button id="approve-go" class="go" style="width:auto">Approve</button>
+  <button class="dlg-close">Cancel</button></div>
+  <p class="note err-line"></p>
 </dialog>
+
+<dialog class="final" id="discard-dlg">
+  <h3 style="margin-top:0" id="discard-title">Discard changes</h3>
+  <p class="note" id="discard-said"></p>
+  <div class="toolrow" style="margin-top:.8rem"><button id="discard-go" class="go stop" style="width:auto">Discard changes</button>
+  <button class="dlg-close">Keep editing</button></div>
+  <p class="note err-line"></p>
+</dialog>
+
+<dialog class="final" id="ver-dlg">
+  <h3 style="margin-top:0" id="ver-title">Save version</h3>
+  <p class="note">Saves the whole book as it stands: art, words, page versions and approvals. Bring it back any time from
+  Versions. Pages edited after this are numbered from the next book version.</p>
+  <input id="ver-name" style="width:100%;font:inherit;padding:.35rem .5rem" maxlength="80" placeholder="A short name, e.g. “chapter 4 for Bob”">
+  <div class="toolrow" style="margin-top:.8rem"><button id="ver-go" class="go" style="width:auto">Save version</button>
+  <button class="dlg-close">Cancel</button></div>
+  <p class="note err-line"></p>
+</dialog>
+
+<div class="reader" id="reader" role="dialog" aria-label="chapter">
+  <div class="top"><b id="reader-title"></b><a id="reader-pdf" href="#">Download PDF</a><button id="reader-close" title="Esc">Close ✕</button></div>
+  <div id="reader-pages"></div>
+</div>
 
 <script>
 const $ = (s, el=document) => el.querySelector(s);
@@ -229,7 +273,7 @@ const api = async (method, path, body) => {
 
 let slug = new URLSearchParams(location.search).get("p") || localStorage.getItem("letter-camp") || "",
     tag = localStorage.getItem("letter-tag") || "sunburst";
-let pages = [], page = null, d = null, sel = null, editing = false, pf = null, book = {locked: []};
+let pages = [], page = null, d = null, sel = null, editing = false, pf = null, book = {pages: {}, approved: [], editing: [], major: 1};
 let pins = [];      // notes on the art for the next redraw: {x, y, text} as page fractions, kept per page in this browser
 
 // ---- loading ---------------------------------------------------------------
@@ -245,16 +289,18 @@ async function boot() {
   $("#v-bub").onclick = () => view(true);
   $("#t-names").onclick = () => toggle("t-names", "nonames");
   $("#aim").onclick = aimTails;
-  $("#lock").onclick = () => (pf && pf.locked) ? setLock(false) : openSign();
-  $("#sign-go").onclick = signOff;
-  $("#sign-close").onclick = () => $("#sign-dlg").close();
-  $("#sign-name").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); signOff(); } };
+  for (const b of document.querySelectorAll(".dlg-close")) b.onclick = () => b.closest("dialog").close();
+  $("#edit-go").onclick = () => act("edit", "#edit-dlg");
+  $("#approve-go").onclick = () => act("approve", "#approve-dlg");
+  $("#discard-go").onclick = () => act("discard", "#discard-dlg");
+  $("#book-save").onclick = () => { $("#ver-name").value = ""; $("#ver-dlg .err-line").textContent = ""; $("#ver-go").disabled = false;
+                                    $("#ver-title").textContent = `Save book version ${book.major || 1}`; $("#ver-dlg").showModal(); $("#ver-name").focus(); };
+  $("#ver-go").onclick = saveVersion;
+  $("#ver-name").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); saveVersion(); } };
   $("#versions").onclick = e => { e.preventDefault(); location.href = `/studio?b=${encodeURIComponent(slug)}&m=versions`; };
-  $("#unlock").onclick = e => { e.preventDefault(); setLock(false); };
+  $("#book-pdf").onclick = e => { e.preventDefault(); location.href = `/api/projects/${slug}/composite.pdf`; };
+  $("#reader-close").onclick = closeReader;
   $("#art-go").onclick = redrawArt;
-  $("#final").onclick = openFinal;
-  $("#final-close").onclick = () => $("#final-dlg").close();
-  $("#final-go").onclick = runFinal;
   $("#add-text").onkeydown = e => {    // Enter sends the words to the selected balloon
     if (e.key === "Enter" && sel != null && $("#add-text").value.trim()) {
       e.preventDefault();
@@ -273,15 +319,119 @@ async function loadBook() {
   $("#tag").innerHTML = all.map(t => `<option value="${t}">${t} art</option>`).join("");
   if (!all.includes(tag)) tag = all[0];
   $("#tag").value = tag;
-  book = await api("GET", `/api/projects/${slug}/proof`).catch(() => ({locked: [], chapters: [], worked: []}));
-  const btn = n => `<button data-p="${n}" class="${book.locked.includes(n) ? "locked" : ""} ${(book.worked || []).includes(n) ? "worked" : ""}" title="${book.locked.includes(n) ? "signed off" : "open"}">${n}</button>`;
-  const chs = (book.chapters || []).length ? book.chapters : [{name: "Pages", first: Math.min(...pages), last: Math.max(...pages)}];
-  $("#pages").innerHTML = chs.map(c => `<div class="chap"><b>${c.name}</b>${pages.filter(n => n >= c.first && n <= c.last).map(btn).join("")}</div>`).join("");
-  $("#pages").onclick = e => { const b = e.target.closest("button"); if (b) { page = +b.dataset.p; sel = null; loadPage(); } };
+  await loadStrip();
+  $("#pages").onclick = e => {
+    const v = e.target.closest("[data-view]");
+    if (v) { e.preventDefault(); openReader(+v.dataset.view); return; }
+    const b = e.target.closest("button"); if (b) { page = +b.dataset.p; sel = null; loadPage(); }
+  };
   const want = +(location.hash.replace("#", "") || new URLSearchParams(location.search).get("page") ||
                  localStorage.getItem("letter-page-" + slug) || (book.worked || [])[0] || pages[0]);
   page = pages.includes(want) ? want : (pages[0] ?? null);
   await loadPage();
+}
+
+function chaptersOf() {
+  return (book.chapters || []).length ? book.chapters : [{name: "Pages", first: Math.min(...pages), last: Math.max(...pages)}];
+}
+
+function stateWords(s) {
+  if (!s) return "not drawn yet";
+  if (s.editing) return `being edited — version ${s.version} as last saved`;
+  return `version ${s.version} · ${s.approved ? "approved" : "not approved"}`;
+}
+
+async function loadStrip() {
+  book = await api("GET", `/api/projects/${slug}/proof`).catch(() => ({pages: {}, approved: [], editing: [], chapters: [], worked: [], major: 1}));
+  const st = n => (book.pages || {})[n];
+  const btn = n => { const s = st(n);
+    return `<button data-p="${n}" class="${s && s.approved && !s.editing ? "approved" : ""} ${s && s.editing ? "editing" : ""} ${(book.worked || []).includes(n) ? "worked" : ""}" title="page ${n}: ${stateWords(s)}">${n}</button>`; };
+  $("#pages").innerHTML = chaptersOf().map((c, k) => { const ns = pages.filter(n => n >= c.first && n <= c.last);
+    const ok = ns.filter(n => st(n) && st(n).approved && !st(n).editing).length;
+    return `<div class="chap"><b>${c.name}</b>${ns.map(btn).join("")}<span class="count">${ok} of ${ns.length} approved</span><a href="#" class="view" data-view="${k}">View chapter</a></div>`; }).join("");
+  for (const b of $("#pages").querySelectorAll("button")) b.toggleAttribute("aria-current", +b.dataset.p === page);
+  $("#book-ver").textContent = `Book version ${book.major || 1}`;
+}
+
+function drawState() {
+  const s = pf && pf.state, open = !!(pf && pf.open), bar = $("#statebar");
+  bar.className = "statebar" + (s && s.editing ? " editing" : s && s.approved ? " approved" : "");
+  if (!s) {
+    bar.innerHTML = `<span class="what">Not drawn yet${open ? " — the room is still making this page" : ""}.</span>`;
+  } else if (s.editing) {
+    bar.innerHTML = `<span class="what"><b>Editing</b> — every change saves as you go. Version ${s.version} as last saved.</span>
+      <button class="go" id="st-save" style="width:auto">Save</button><a href="#" id="st-discard">Discard changes…</a>`;
+  } else if (s.approved) {
+    bar.innerHTML = `<span class="what"><b>✓ Version ${s.version} · Approved</b></span><a href="#" id="st-edit">revise</a>`;
+  } else {
+    bar.innerHTML = `<span class="what">Version ${s.version} · <b>Not approved</b></span>
+      <button id="st-edit">Edit…</button><button class="go" id="st-approve" style="width:auto">Approve…</button>`;
+  }
+  const on = (id, fn) => { const el = $("#" + id, bar); if (el) el.onclick = e => { e.preventDefault(); fn(); }; };
+  on("st-edit", () => openDlg("#edit-dlg", `Edit page ${page}`, "#edit-title"));
+  on("st-approve", () => openDlg("#approve-dlg", `Approve page ${page}, version ${s.version}?`, "#approve-title"));
+  on("st-save", () => act("save"));
+  on("st-discard", () => { $("#discard-said").textContent = `Page ${page} goes back to version ${s.version} as it was saved: its words, ` +
+    `placement and art. A drawing made while editing is not lost - every drawing is kept.`;
+    openDlg("#discard-dlg", `Discard changes to page ${page}?`, "#discard-title"); });
+  $("#stage").classList.toggle("closed", !open);
+  $(".lt").classList.toggle("closed", !open);
+  for (const id of ["aim", "art-go"]) $("#" + id).disabled = !open;
+  $("#art-note").disabled = !open;
+}
+
+function openDlg(id, title, titleId) {
+  $(titleId).textContent = title;
+  $(id + " .err-line").textContent = "";
+  for (const b of document.querySelectorAll(id + " button")) b.disabled = false;
+  $(id).showModal();
+}
+
+async function act(what, dlg) {
+  const go = dlg && $(dlg + " button.go");
+  if (go) go.disabled = true;
+  try {
+    const r = await api("POST", `/api/projects/${slug}/proof/${page}/${what}`);
+    if (dlg) $(dlg).close();
+    if (what === "save") $("#said").textContent = r.changed ? `saved as version ${r.version}` : "no changes — closed";
+    sel = null;
+    await loadStrip();
+    await loadPage();
+  } catch (e) {
+    if (dlg) { $(dlg + " .err-line").textContent = e.message; if (go) go.disabled = false; }
+    else $("#said").textContent = e.message;
+  }
+}
+
+async function saveVersion() {
+  $("#ver-go").disabled = true;
+  $("#ver-dlg .err-line").textContent = "saving…";
+  try {
+    const v = await api("POST", `/api/studio/${encodeURIComponent(slug)}/versions`, {name: $("#ver-name").value.trim()});
+    $("#ver-dlg").close();
+    $("#said").textContent = `saved book version ${v.number}: “${v.name}”`;
+    await loadStrip();
+    await loadPage();
+  } catch (e) { $("#ver-dlg .err-line").textContent = e.message; $("#ver-go").disabled = false; }
+}
+
+function openReader(k) {
+  const c = chaptersOf()[k], ns = pages.filter(n => n >= c.first && n <= c.last);
+  $("#reader-title").textContent = `${c.name} · pages ${ns[0]}–${ns[ns.length - 1]}`;
+  $("#reader-pdf").href = `/api/projects/${slug}/composite.pdf?first=${c.first}&last=${c.last}`;
+  const t = Date.now();
+  $("#reader-pages").innerHTML = ns.map(n => { const s = (book.pages || {})[n];
+    const cls = s && s.approved && !s.editing ? "ok" : "no";
+    return `<figure><img loading="lazy" alt="page ${n}" src="/api/projects/${slug}/composite/${n}.png?w=1200&t=${t}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'note',style:'color:#bbb;padding:2rem',textContent:'not drawn yet'}))">
+      <figcaption><span>Page ${n}</span><span class="${cls}">${stateWords(s)}</span></figcaption></figure>`; }).join("");
+  $("#reader").classList.add("on");
+  $("#reader").scrollTop = 0;
+  document.body.style.overflow = "hidden";
+}
+
+function closeReader() {
+  $("#reader").classList.remove("on");
+  document.body.style.overflow = "";
 }
 
 async function loadPage() {
@@ -293,14 +443,7 @@ async function loadPage() {
   $("#ptitle").textContent = `Page ${page}` + (ch ? ` · ${ch.name}` : "");
   [d, pf] = await Promise.all([api("GET", `/api/projects/${slug}/lettering/${page}`),
                                api("GET", `/api/projects/${slug}/proof/${page}`).catch(() => null)]);
-  const locked = !!(pf && pf.locked);
-  $("#stage").classList.toggle("locked", locked);
-  $("#lockbar").classList.toggle("on", locked);
-  $("#lock").classList.toggle("on", locked);
-  $("#lock").textContent = locked ? "✓ Signed off — Reopen" : "Sign Off…";
-  $("#lock").classList.toggle("go", !locked);
-  for (const id of ["aim", "art-go"]) $("#" + id).disabled = locked;
-  $("#art-note").disabled = locked;
+  drawState();
   pins = loadPins();
   drawArtCard();
   const [W, H] = d.size;
@@ -374,7 +517,7 @@ function drawHits() {
   // a balloon selected, a click on the art aims its tail there: click the bubble, then the speaker's head
   $("#stage").onpointerdown = async e => {
     if ($("#stage").classList.contains("bare")) {      // art only: a click is a note on the drawing
-      if (e.target.closest(".pin, .pinnote") || (pf && pf.locked) || $("#stage").classList.contains("redrawing")) return;
+      if (e.target.closest(".pin, .pinnote") || !(pf && pf.open) || $("#stage").classList.contains("redrawing")) return;
       e.preventDefault();      // keep the focus for the note box that opens
       const [x, y] = frac(e);
       pins.push({x, y, text: ""});
@@ -383,7 +526,7 @@ function drawHits() {
     }
     if (e.target !== $("#stage") && e.target !== $("#hits") && !e.target.closest(".aimline")) return;
     const it = sel != null && d.items.find(x => x.i === sel);
-    if (it && TAILED.includes(it.type) && !(pf && pf.locked)) {
+    if (it && TAILED.includes(it.type) && pf && pf.open) {
       const [fx, fy] = frac(e);
       const [x, y] = inPanel(fx, fy, it.panel || 1);
       await save(it.i, {tail_x: x, tail_y: y});
@@ -584,13 +727,13 @@ function select(i) { sel = i; drawHits(); drawRail(); }
 async function save(i, change) {
   try {
     d = await api("PUT", `/api/projects/${slug}/lettering/${page}`, {changes: {[i]: change}});
-  } catch (e) {      // locked elsewhere, or refused: say so, and show the page as it is
+  } catch (e) {      // not being edited, or refused: say so, and show the page as it is
     $("#said").textContent = e.message;
   }
   await loadPage();
 }
 
-// ---- the proof: art, tails, approval, and the final lettering last -----------
+// ---- the proof: art, tails, and the page's version: edit, save, discard, approve -----------
 
 new MutationObserver(() => {      // the status line clears itself after a while
   clearTimeout(window._saidT);
@@ -663,7 +806,7 @@ function drawArtCard() {
   const running = fix.state === "running";
   $("#stage").classList.toggle("redrawing", running);
   $("#art-said").textContent = fix.state === "failed" ? "redraw failed: " + (fix.error || "") : "";
-  $("#art-go").disabled = running || !!(pf && pf.locked);
+  $("#art-go").disabled = running || !(pf && pf.open);
   $("#art-progress").classList.toggle("on", running);
   if (running) {
     const secs = Math.max(0, Math.round(Date.now() / 1000 - (fix.started || pr.started || Date.now() / 1000)));
@@ -717,67 +860,8 @@ async function aimTails() {
   $("#aim").disabled = false;
 }
 
-async function setLock(on, raise = false) {
-  try {
-    book = await api("POST", `/api/projects/${slug}/proof/${page}/${on ? "lock" : "unlock"}`);
-    for (const b of $("#pages").querySelectorAll("button")) b.classList.toggle("locked", book.locked.includes(+b.dataset.p));
-    sel = null;
-    await loadPage();
-  } catch (e) { if (raise) throw e; $("#said").textContent = e.message; }
-}
-
-function openSign() {
-  $("#sign-title").textContent = `Sign off page ${page}`;
-  $("#sign-name").value = "";
-  $("#sign-name").placeholder = `Version name (blank: “page ${page} signed off”)`;
-  $("#sign-said").textContent = "";
-  $("#sign-go").disabled = false;
-  $("#sign-dlg").showModal();
-  $("#sign-name").focus();
-}
-
-async function signOff() {
-  $("#sign-go").disabled = true;
-  $("#sign-said").textContent = "saving…";
-  try {
-    await setLock(true, true);
-    await api("POST", `/api/studio/${encodeURIComponent(slug)}/versions`, {name: $("#sign-name").value.trim() || `page ${page} signed off`});
-    $("#sign-dlg").close();
-  } catch (e) { $("#sign-said").textContent = e.message; $("#sign-go").disabled = false; }
-}
-
-async function openFinal() {
-  book = await api("GET", `/api/projects/${slug}/proof`);
-  const lk = book.locked, f = book.final || {};
-  $("#final-pages").innerHTML = lk.length
-    ? `<b>${lk.length}</b> signed-off page${lk.length === 1 ? "" : "s"}: ${lk.join(", ")}<br>about $${(lk.length * 0.5).toFixed(2)}–${(lk.length * 0.85).toFixed(2)}`
-    : "No pages are signed off yet.";
-  $("#final-go").disabled = !lk.length || f.state === "running";
-  $("#final-said").textContent = f.state ? finalLine(f) : "";
-  $("#final-dlg").showModal();
-}
-
-function finalLine(f) {
-  const failed = Object.keys(f.failed || {});
-  return `${f.state === "running" ? "lettering" : "done"}: ${f.done.length} of ${f.pages.length}` +
-    (failed.length ? ` · failed: ${failed.join(", ")}` : "") + ` · $${(f.cost || 0).toFixed(2)}`;
-}
-
-async function runFinal() {
-  try {
-    const f = await api("POST", `/api/projects/${slug}/proof/final`, {pages: book.locked});
-    $("#final-go").disabled = true;
-    const poll = async () => {
-      const b = await api("GET", `/api/projects/${slug}/proof`);
-      $("#final-said").textContent = finalLine(b.final);
-      if (b.final.state === "running") setTimeout(poll, 8000);
-    };
-    $("#final-said").textContent = finalLine(f);
-    setTimeout(poll, 8000);
-  } catch (e) { $("#final-said").textContent = e.message; }
-}
-
 window.addEventListener("keydown", async e => {
+  if ($("#reader").classList.contains("on")) { if (e.key === "Escape") closeReader(); return; }
   if (editing || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
   if ((e.key === "Delete" || e.key === "Backspace") && sel != null) {
     e.preventDefault();

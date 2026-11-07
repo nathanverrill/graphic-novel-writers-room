@@ -71,19 +71,36 @@ sudo docker compose -f docker-compose.yml -f deploy/gcp/caddy.yml exec -T app py
 - **Panels are measured from the art first**: the strict gutter check, then full-width gutters only (`lettering.band_rects`), then the spec's proportions. The second step fixed pages 8, 13, 30, 31, 34, 35, 50, 63, 65, 67 and 78. Positions on the unlocked ones were converted so each balloon kept its place on the page. Page 50 is locked and was left as it is, which moves it by less than 1%.
 - **`layouts.md` keeps its modification time on purpose.** A Studio draw redraws every page whose art is older than the file, so after writing the file directly, put its old time back (`touch -d`), as `lettering.write_spec` does.
 
-## 3. The proof, then the final lettering
+## 3. A page's versions: Edit, Save, Approve
 
-The order, cheapest first:
-1. **The Lettering page**, `/letter?p=prosperity-book#<page>`.
-   - Check the art with the bubbles off. Pin notes on it and redraw it: about $0.40 a page.
-   - Then edit the words, the speakers, and where the bubbles and tails go: free. Each edit rebuilds the overlay and the candidate script.
-2. **Approve & lock.** A locked page can't be changed by anything: an editor, the page chat, a layout run or a bring back. Click the button again to unlock.
-3. **Final lettering** with Sunburst runs on **locked pages only**:
-   ```sh
-   curl -s -X POST -H 'Content-Type: application/json' -d '{"pages":[60,61]}' \
-     http://localhost:8000/api/projects/prosperity-book/proof/final
-   ```
-   The Lettering page has a Final lettering dialog that does the same.
+On the Lettering page, `/letter?p=prosperity-book#<page>`, every drawn page is a **version**: 1 when it is first
+drawn, then 1.01, 1.02 as it is saved. The major number is the **book version** being worked on: 1, plus one for
+each book version saved by hand (`studio/book.json`). Nothing approves a page on its own.
+
+| The page is | The bar shows | You can |
+|---|---|---|
+| Drawn, not approved | `Version 1.02 · Not approved` | **Edit…**, **Approve…** |
+| Approved | `✓ Version 1.02 · Approved` | **revise** (= Edit…) |
+| Being edited | `Editing — every change saves as you go` | **Save**, **Discard changes…** |
+
+- **Edit…** opens the page: redraw the art from pinned notes (about $0.40), move and change the bubbles (free).
+  Every change saves as it is made.
+- **Save** closes the edit and records the next version, not approved. A Save with nothing changed only closes it.
+- **Discard changes…** puts back the version as saved: words, placement, and the art if it was redrawn.
+- **Approve…** works on a saved page only, and covers its art and its bubbles.
+- **Nothing changes a page that isn't being edited**: the desk, the Studio page chat, a layout run, a bring back,
+  a draw run (`proof.check_editing`, `proof.keep_saved`). Pages not drawn yet stay open for the room.
+- **Every drawing is kept**, append-only, in `renders/sunburst/history/pNN/<time>-<what>/` (art.png, layout.json,
+  meta.json). Not shown anywhere. A drawing that is the same as the one before is a hard link, so it costs nothing.
+  Bringing back a book version never rolls this back.
+- **Book versions** (Save version… on the desk, the list under Versions) share every file that hasn't changed
+  since the last one, as hard links: a version costs only the pages that changed.
+- **Chapter view** (View chapter on each chapter's row) scrolls the chapter as it stands; Esc closes it.
+  **Download PDF** there, and **Book PDF** in the top bar, make the composites: the art with the room's
+  lettering, no AI call, a summary page first, and each page marked with its version and whether it is
+  approved or being edited.
+- **Sunburst lettering is off** (`studio.SUNBURST_OFF`; `POST .../proof/final` answers 410). The notes below are
+  from when it ran.
 
 **Final lettering facts** (from `logs/usage.jsonl`, `kind: page-letter`):
 - **Cost**: $0.27 a page on the first try, up to about $0.89 after 3 tries. The average is **$0.74 a page**: chapter 3 cost $17.71 for 24 pages.

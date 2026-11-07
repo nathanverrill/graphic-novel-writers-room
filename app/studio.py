@@ -76,14 +76,10 @@ def _art(slug, kind, n):
 
 
 def _shown(slug, n):
-    """The page as a reader sees it: the newest lettering made since the art was drawn - the
-    room's layer (lettered/) or a page Sunburst lettered whole (lettered-model/) - else None."""
-    a = _art(slug, "art", n)
-    if not a.is_file():
-        return None
-    done = [p for p in (_art(slug, "lettered", n), _art(slug, "lettered-model", n))
-            if p.is_file() and p.stat().st_mtime >= a.stat().st_mtime]
-    return max(done, key=lambda p: p.stat().st_mtime) if done else None
+    """The page as a reader sees it: the room's composite (lettered/: the art with the text layer
+    over it) when it is as new as the art, else None. Sunburst's lettered-model/ pages are not shown."""
+    a, l = _art(slug, "art", n), _art(slug, "lettered", n)
+    return l if a.is_file() and l.is_file() and l.stat().st_mtime >= a.stat().st_mtime else None
 
 
 def running(slug):
@@ -686,10 +682,10 @@ def _draw_pages(slug, pages, redo=False):
     render._threads[(slug, TAG)] = threading.current_thread()
 
     from . import proof
-    approved = set(proof.locked(slug))
+    closed = proof.closed(slug)
 
     def one(spec):
-        if slug in _stops or spec["page"] in approved:      # an approved page is not drawn over
+        if slug in _stops or spec["page"] in closed:      # a drawn page is redrawn only while it is being edited
             return
         render.page(slug, TAG, spec, ctx, key)
         try:
@@ -725,7 +721,7 @@ def pages(slug):
         out.append({"page": n, "script": texts.get(n, ""),
                     "art": int(a.stat().st_mtime) if a.is_file() else 0,
                     "lettered": int(l.stat().st_mtime) if l.is_file() else 0,
-                    "model": int(m.stat().st_mtime) if m.is_file() else 0,
+                    "model": 0,      # Sunburst lettering is off: the composite is the page
                     "state": st.get("state") or "", "problems": [p.get("what", "") for p in (st.get("check") or {}).get("problems") or []][:6],
                     "laid_out": n in laid,
                     **({"stage": st.get("stage") or "drawing", "attempt": st.get("attempt") or 1, "tries": artcheck.TRIES,
@@ -790,8 +786,18 @@ def _copier(base, prev):
     return copy
 
 
+def book_major(slug):
+    """The book version being worked on: 1, and one more for each version saved by hand. Kept in
+    studio/, outside the versions, so bringing one back never reuses a number."""
+    try:
+        return int(json.loads((_dir(slug) / "book.json").read_text())["major"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 1
+
+
 def save_version(slug, name, auto=False):
     name = (name or "").strip()[:80] or time.strftime("%b %d %H:%M")
+    number = None if auto else book_major(slug)
     vid = time.strftime("%Y%m%d-%H%M%S") + "-" + (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "v")
     base, to = projects.campaign_dir(slug), _dir(slug) / "versions" / vid
     prev = next((_dir(slug) / "versions" / v["id"] for v in versions(slug)), None)
@@ -806,9 +812,12 @@ def save_version(slug, name, auto=False):
                 copy(str(p), str(to / sub / p.name))
     drawn = len(list((to / f"renders/{TAG}/art").glob("p*.png"))) if (to / f"renders/{TAG}/art").is_dir() else 0
     meta = {"id": vid, "name": name, "t": time.time(), "auto": auto, "drawn": drawn,
-            "pages": len(render.book(slug))}
+            "pages": len(render.book(slug)), "number": number}
     to.mkdir(parents=True, exist_ok=True)
     (to / "meta.json").write_text(json.dumps(meta, indent=1))
+    if number:
+        _dir(slug).mkdir(parents=True, exist_ok=True)
+        (_dir(slug) / "book.json").write_text(json.dumps({"major": number + 1}))
     return meta
 
 
@@ -854,6 +863,85 @@ def pages_zip(slug, first, last):
     if not k:
         raise ValueError("no pages drawn in that range")
     return buf.getvalue()
+
+
+def composite(slug, n):
+    """Page n's composite as it stands - the art with the room's lettering - lettered again first
+    when the lettering is older than the art (no AI call). None when the page isn't drawn."""
+    if not _art(slug, "art", n).is_file():
+        return None
+    if not _shown(slug, n):
+        try:
+            render.letter_pages(slug, TAG, [n])
+        except Exception:      # noqa: BLE001 - the art alone is still the page
+            pass
+    return _shown(slug, n) or _art(slug, "art", n)
+
+
+def _page_line(st):
+    """What the PDF says under a page about its state."""
+    if not st:
+        return "Not drawn yet" if st is None else ""
+    v = f"Version {st['version']}"
+    if st.get("editing"):
+        return f"{v} as last saved · being edited: unsaved changes shown"
+    return f"{v} · {'Approved' if st['approved'] else 'Not approved'}"
+
+
+def composite_pdf(slug, first=1, last=999):
+    """(pdf bytes, file name): pages first..last as they stand - the art with the room's lettering,
+    no AI call - each marked under it with its version and state, after a page summing them up."""
+    import io
+    from PIL import Image, ImageDraw, ImageFont
+    from . import proof
+    st = proof.status(slug)
+    nums = [s["page"] for s in render.book(slug) if first <= s["page"] <= last]
+    if not nums:
+        raise ValueError("no pages in that range")
+    ch = next((c for c in chapters(slug) if c["first"] == first and c["last"] == last), None)
+    what = ch["name"] if ch else (f"Pages {nums[0]}–{nums[-1]}" if (first, last) != (1, 999) else "The whole book")
+    W, H = 1400, 2166      # 6.625 x 10.25 in; each page takes its own art's proportions at this width
+    foot = 64
+    font = ImageFont.load_default(size=26)
+    out = []
+    for n in nums:
+        f = composite(slug, n)
+        im = Image.open(f).convert("RGB") if f else None
+        if im:
+            im = im.resize((W, round(im.height * W / im.width)), Image.LANCZOS)
+        h = im.height if im else H
+        page = Image.new("RGB", (W, h + foot), "white")
+        if im:
+            page.paste(im, (0, 0))
+        d = ImageDraw.Draw(page)
+        d.text((24, h + 18), f"Page {n}", fill="#333", font=font)
+        line = _page_line(st["pages"].get(n)) if f else "Not drawn yet"
+        approved = (st["pages"].get(n) or {}).get("approved") and not (st["pages"].get(n) or {}).get("editing")
+        d.text((W - 24, h + 18), line, fill="#2e7d32" if approved else "#b3261e", font=font, anchor="ra")
+        out.append(page)
+    pages_st = [st["pages"].get(n) for n in nums]
+    ok = [n for n, s in zip(nums, pages_st) if s and s["approved"] and not s["editing"]]
+    editing = [n for n, s in zip(nums, pages_st) if s and s["editing"]]
+    todo = [n for n, s in zip(nums, pages_st) if n not in ok and n not in editing]
+    cover = Image.new("RGB", (W, (out[0].height if out else H + foot)), "white")
+    d = ImageDraw.Draw(cover)
+    big, mid = ImageFont.load_default(size=64), ImageFont.load_default(size=34)
+    y = 220
+    for text, fnt, gap in ((title(slug), big, 110), (what, mid, 70),
+                           (f"Book version {st['major']}, in progress · {time.strftime('%B %-d, %Y %H:%M')}", font, 120),
+                           (f"Approved: {len(ok)} of {len(nums)} pages", mid, 70)):
+        d.text((120, y), text, fill="#111", font=fnt)
+        y += gap
+    for head, ns in (("Not approved", todo), ("Being edited - unsaved changes shown", editing)):
+        if ns:
+            d.text((120, y), f"{head}: " + ", ".join(map(str, ns)), fill="#b3261e", font=font)
+            y += 60
+    d.text((120, cover.height - 120), "Each page is the art with the room's lettering over it, as it stands. No AI lettering.",
+           fill="#555", font=font)
+    buf = io.BytesIO()
+    cover.save(buf, format="PDF", save_all=True, append_images=out, resolution=150)
+    name = f"{slug}-" + re.sub(r"[^a-z0-9]+", "-", what.lower()).strip("-")
+    return buf.getvalue(), name
 
 
 def restore_version(slug, vid):
@@ -1032,7 +1120,7 @@ def page_say(slug, n, text, texts=None, delete=None):
     if not text:
         return save_words(slug, n, texts, delete)
     from . import proof
-    proof.check_unlocked(slug, n)
+    proof.check_editing(slug, n)
     _check_free(slug, n)
     key = riff._key()
     from . import easy
@@ -1180,9 +1268,13 @@ Add only the lettering below, designed into the panels{ref}: clean white speech 
 {lines}"""
 
 
+SUNBURST_OFF = "Sunburst lettering is turned off: every page is lettered by the room, at no cost"
+
+
 def _letter_with_model(slug, n, note, key):
     """Sunburst letters the clean art whole - the balloons drawn into the page - checked word for
-    word, into lettered-model/, which the page then shows. Returns the cost."""
+    word, into lettered-model/. Turned off: the room's composite is the page."""
+    raise ValueError(SUNBURST_OFF)
     art = _art(slug, "art", n)
     shown = _shown(slug, n)
     refs = [("the finished art: keep it exactly, add only the lettering", art)]
@@ -1267,7 +1359,8 @@ def final_letter(slug, pages):
     key = render.api_key()
     if not key:
         raise ValueError("no OpenRouter key")
-    lk = set(proof.locked(slug))
+    raise ValueError(SUNBURST_OFF)
+    lk = set(proof.status(slug)["approved"])
     pages = sorted({int(p) for p in pages})
     if not pages:
         raise ValueError("no pages chosen")
@@ -1348,7 +1441,7 @@ def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
     """Redraw page n's art from its own drawing with one change, art-checked; the drawing before is
     kept. The proof's overlay is put back over the new art; Sunburst letters it only with letter=True."""
     from . import easy, prompts, proof
-    proof.check_unlocked(slug, n)
+    proof.check_editing(slug, n)
     key = render.api_key()
     if not key:
         raise ValueError("no OpenRouter key")
@@ -1384,6 +1477,7 @@ def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
                 script=f"{_script_of(slug, n)}\n\nThis drawing is a fix of the page: {note}", lettered=sfx or False,
                 stage=render.stager(slug, TAG, n))
             art.write_bytes(img)
+            proof.keep_drawing(slug, n, "redrawn")
             render._update(slug, TAG, n, cost=cost, error=None, sfx_art=bool(sfx),
                            check={"pass": report["pass"], "problems": report["problems"], "tries": len(report["attempts"])})
             usage.ledger(slug, "studio", "page-fix", render.MODELS[TAG], cost, time.time() - t0, page=n,
