@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check the Checker</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .ev { max-width: 72rem; margin: 0 auto; padding: 1rem 16px 3rem; }
+  .ev header { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: baseline; margin-bottom: 1rem; }
+  .ev h1 { font-size: 1.15rem; margin: 0; }
+  .counts { color: var(--muted); font-size: .85rem; }
+  .counts b { color: var(--ink); }
+  .card { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 1fr); gap: 1.25rem; align-items: start; }
+  @media (max-width: 52rem) { .card { grid-template-columns: 1fr; } }
+  .page { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .page img { display: block; width: 100%; height: auto; }
+  .page .box { position: absolute; border: 3px solid var(--accent); border-radius: 4px;
+               box-shadow: 0 0 0 9999px rgba(0, 0, 0, .28); pointer-events: none; }
+  .side { display: grid; gap: 1rem; position: sticky; top: 1rem; }
+  .zoom { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px; background-repeat: no-repeat; background-color: var(--panel); }
+  .claim { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .9rem 1rem; }
+  .claim .meta { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: .35rem; }
+  .claim .what { font-size: 1.05rem; line-height: 1.45; }
+  .ask { font-weight: 600; margin: 0; }
+  .answers { display: grid; gap: .5rem; }
+  .answers button { font: inherit; font-size: .95rem; text-align: left; padding: .7rem .9rem; border-radius: 6px; cursor: pointer;
+                    border: 1px solid var(--line); background: var(--panel); color: var(--ink); display: flex; gap: .6rem; align-items: center; }
+  .answers button:hover { border-color: var(--ink); }
+  .answers button.right { border-color: var(--ok); }
+  .answers button.wrong { border-color: var(--bad); }
+  .answers kbd { font: .75rem ui-monospace, monospace; border: 1px solid var(--line); border-radius: 3px; padding: .05rem .35rem; color: var(--muted); }
+  .foot { display: flex; gap: 1rem; font-size: .8rem; color: var(--muted); }
+  .foot button { font: inherit; background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
+  .done { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2rem; text-align: center; color: var(--muted); }
+  .done b { color: var(--ink); display: block; font-size: 1.1rem; margin-bottom: .4rem; }
+  .err { color: var(--bad); }
+</style>
+</head>
+<body>
+<main class="ev">
+  <header>
+    <h1>Check the checker</h1>
+    <span class="counts" id="counts"></span>
+  </header>
+  <div id="card"></div>
+</main>
+<script>
+const slug = new URLSearchParams(location.search).get("p") || localStorage.getItem("wr.campaign") || "";
+const api = `/api/projects/${encodeURIComponent(slug)}/evals/art`;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let state = { todo: [], counts: {} }, undo = [], busy = false;
+
+function counts(c) {
+  const n = state.todo.length;
+  document.getElementById("counts").innerHTML =
+    `<b>${n}</b> to answer · claims <b>${c.right || 0}</b> right, <b>${c.wrong || 0}</b> false alarms, ${c.unsure || 0} unsure` +
+    ` · fixes <b>${c.mistake || 0}</b> mistakes, ${c.change || 0} changes · <b>${c.approved || 0}</b> approved pages kept as good`;
+}
+
+function answers(item) {
+  return item.kind === "fixed"
+    ? [["mistake", "1", "A mistake — the checker should have caught it", "right"],
+       ["change", "2", "Just a change I wanted", ""]]
+    : [["right", "1", "Right — that's wrong in the drawing", "right"],
+       ["wrong", "2", "False alarm — the drawing is fine there", "wrong"],
+       ["unsure", "3", "Can't tell", ""]];
+}
+
+function show() {
+  counts(state.counts);
+  const el = document.getElementById("card");
+  const item = state.todo[0];
+  if (!item) {
+    el.innerHTML = `<div class="done"><b>Nothing to answer.</b>New flagged drawings and fixes appear here as the book is drawn.
+      ${undo.length ? '<p><button onclick="back()">undo the last answer</button></p>' : ""}</div>`;
+    return;
+  }
+  const c = item.claim || {};
+  const b = Array.isArray(c.box) && c.box.length === 4 ? c.box.map(Number) : null;   // [ymin, xmin, ymax, xmax] of 1000
+  const where = item.kind === "fixed" ? `page ${item.page} · you asked for a fix`
+    : `${esc({ page: "drawing", fix: "fix", letter: "lettered page", lock: "character lock" }[item.what] || item.what)}${item.page ? ` · page ${item.page}` : ""}${item.character ? ` · ${esc(item.character)}` : ""}` +
+      ` · panel ${esc(c.panel ?? "?")} · ${esc(c.kind || "")} · ${esc(c.severity || "")}${c.unconfirmed ? " (close-up disagreed)" : ""}` +
+      ` · ${item.kept ? "kept" : `redrawn after try ${item.attempt}`}`;
+  el.innerHTML = `
+    <div class="card">
+      <div class="page"><img id="art" src="${api}/${item.id}.png" alt="the drawing">
+        ${b ? `<div class="box" style="top:${b[0] / 10}%;left:${b[1] / 10}%;height:${(b[2] - b[0]) / 10}%;width:${(b[3] - b[1]) / 10}%"></div>` : ""}</div>
+      <div class="side">
+        ${b ? '<div class="zoom" id="zoom"></div>' : ""}
+        <div class="claim"><div class="meta">${where}</div>
+          <div class="what">${esc(item.kind === "fixed" ? `“${item.note}”` : c.what)}</div></div>
+        <p class="ask">${item.kind === "fixed" ? "Was this a drawing mistake?" : "Is the checker right?"}</p>
+        <div class="answers">${answers(item).map(([v, k, t, cls]) =>
+          `<button class="${cls}" data-a="${v}"><kbd>${k}</kbd>${t}</button>`).join("")}</div>
+        <div class="foot"><button id="skip">skip for now</button>${undo.length ? '<button onclick="back()">undo (z)</button>' : ""}</div>
+      </div>
+    </div>`;
+  el.querySelectorAll("[data-a]").forEach((x) => x.onclick = () => answer(x.dataset.a));
+  el.querySelector("#skip").onclick = skip;
+  if (b) {
+    const img = document.getElementById("art");
+    img.onload = () => zoom(img, b);
+    if (img.complete) zoom(img, b);
+  }
+  if (state.todo[1]) new Image().src = `${api}/${state.todo[1].id}.png`;
+}
+
+function zoom(img, b) {   // the claimed area, square, with room around it
+  const z = document.getElementById("zoom");
+  if (!z || !img.naturalWidth) return;
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const cx = (b[1] + b[3]) / 2000 * W, cy = (b[0] + b[2]) / 2000 * H;
+  const side = Math.max((b[3] - b[1]) / 1000 * W, (b[2] - b[0]) / 1000 * H, Math.min(W, H) * 0.08) * 1.8;
+  const k = z.clientWidth / side;
+  z.style.backgroundImage = `url("${img.src}")`;
+  z.style.backgroundSize = `${W * k}px ${H * k}px`;
+  z.style.backgroundPosition = `${-(cx - side / 2) * k}px ${-(cy - side / 2) * k}px`;
+}
+
+async function post(id, answer, problem) {
+  const r = await fetch(`${api}/${id}`, { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({ answer, problem }) });
+  if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+  return r.json();
+}
+
+async function answer(a) {
+  const item = state.todo[0];
+  if (!item || busy) return;
+  busy = true;
+  try {
+    const next = await post(item.id, a, item.problem ?? null);
+    undo.push(item);
+    state = { counts: next.counts, todo: state.todo.slice(1) };     // a skip's order is kept
+    show();
+  } catch (e) {
+    document.getElementById("counts").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+  } finally { busy = false; }
+}
+
+function skip() {
+  if (state.todo.length > 1) state.todo.push(state.todo.shift());
+  show();
+}
+
+async function back() {
+  const item = undo.pop();
+  if (!item || busy) return;
+  busy = true;
+  try {
+    const next = await post(item.id, null, item.problem ?? null);
+    state = { counts: next.counts, todo: [item, ...state.todo] };
+    show();
+  } finally { busy = false; }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea")) return;
+  const item = state.todo[0];
+  if (e.key === "z") return back();
+  if (e.key === "s") return skip();
+  if (!item) return;
+  const pick = answers(item).find(([, k]) => k === e.key);
+  if (pick) answer(pick[0]);
+});
+
+async function load() {
+  if (!slug) { document.getElementById("card").innerHTML = '<div class="done"><b>Choose a campaign first.</b></div>'; return; }
+  const r = await fetch(api);
+  if (!r.ok) { document.getElementById("card").innerHTML = `<div class="done err">${esc((await r.json()).detail)}</div>`; return; }
+  state = await r.json();
+  show();
+}
+load();
+</script>
+<script src="/static/nav.js" defer></script>
+</body>
+</html>

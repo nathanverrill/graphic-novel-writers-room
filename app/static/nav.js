@@ -5,7 +5,7 @@
  * Injected above each page's own header; no framework, include with defer. */
 
 (function () {
-  const WITH_P = ["/", "/story", "/preproduction", "/production", "/renders", "/letter", "/voices"];
+  const WITH_P = ["/", "/story", "/preproduction", "/production", "/renders", "/letter", "/voices", "/evals"];
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const params = new URLSearchParams(location.search);
   // the campaign is chosen once, on the front page; arriving with ?p= makes it stick
@@ -39,7 +39,7 @@
   const filesHost = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "" :
     `${location.protocol}//files.${location.host}`;
   const BACKSTAGE = [
-    ["The whole room", "/room"], ["One-button screen", "/quick"], ["Voices", "/voices"],
+    ["The whole room", "/room"], ["One-button screen", "/quick"], ["Voices", "/voices"], ["Check the checker", "/evals"],
     ...(filesHost ? [["Files", filesHost]] : []),
   ];
 

@@ -281,3 +281,6 @@ campaigns/*/style/locks/*/previous/
 campaigns/*/style/locks/*/previous-v*.png
 campaigns/*/style/locks/*/candidates/
 campaigns/*/style/props/previous-v*.png
+
+# the art check eval set: drawings and their answers live with the campaign data, like renders/
+campaigns/*/_evals/

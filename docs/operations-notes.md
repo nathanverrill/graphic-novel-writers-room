@@ -201,3 +201,21 @@ A full tar of the book is about 10 GB. Back up `production/` and `drafts/` (15 M
 - **Never change Bob's words without an OK.** Edits go to the candidate script, and the drafts stay as they are.
 - **Check each lettered page by eye.** The check fails often, and a failed check isn't always a bad page.
 - **Report times in Central and money in dollars.** Usage logs are in UTC.
+
+## Check the checker (the art check's eval set)
+
+Backstage → **Check the checker** (`/evals`). The art check's claims are only evidence once a
+person has judged them, so the room collects the cases and asks, one at a time:
+
+- **Flagged drawings.** Every attempt the art check found a major problem on — redrawn or kept,
+  pages, fixes, Sunburst-lettered pages and character locks — is saved with its claims, script,
+  lettering mode and reference images. Each major claim (and each one the close-up overruled)
+  is asked once: right, false alarm, or can't tell. Keys 1/2/3, s to skip, z to undo.
+- **Fixes.** The drawing before a Fix, with your note: was it a mistake the checker should have
+  caught, or just a change? The "mistake" answers are the checker's misses.
+- **Approved pages.** Copied in as known good when approved (and on opening the screen), once
+  per drawing. No question asked.
+
+Everything is in `campaigns/<slug>/_evals/art/` (cases.json, one PNG per case, refs/ by
+content hash); the underscore keeps agents from reading it, and git ignores it like renders/.
+Nothing reruns the check against the set yet: that is the next step.

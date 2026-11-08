@@ -29,3 +29,7 @@ is sent and nothing is written to the campaign. Use it to see sizes, what each p
 and the preservation numbers for the files currently on the desk.
 
 `mock_openai.py` is the older fake provider for `docker compose --profile mock`.
+
+**`test_evalset.py`** runs the art check's keep hook with a fake model: a rejected drawing is
+stored with its claims and references, only major claims are queued, answers and undo, a fix
+note asked once, and a failing keep never costing a drawing.

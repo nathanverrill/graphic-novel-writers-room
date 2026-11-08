@@ -23,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import artcheck, projects, render, usage
+from . import artcheck, evalset, projects, render, usage
 
 TEXT_MODEL = "anthropic/claude-opus-5.5"
 LOCK_MODEL = "sunburst"          # locks are drawn with GPT Image 2.5 Sunburst only
@@ -528,7 +528,7 @@ def redraw(slug, desk, name, note=""):
             art, report, cost = artcheck.draw_checked(
                 lambda text, r: render.generate(render.MODELS[LOCK_MODEL], text, r, key), prompt, refs, key,
                 script=f"A character lock: one full-body figure of {person['display']}, no text.\n\n"
-                       f"Visual lock: {look}", lettered=False)
+                       f"Visual lock: {look}", lettered=False, keep=evalset.keeper(slug, "lock", character=name))
             usage.ledger(slug, "story_desk", "lock-redraw", render.MODELS[LOCK_MODEL], cost, time.time() - t0,
                          character=name, tries=len(report["attempts"]), check_pass=report["pass"])
             (d / "candidates").mkdir(parents=True, exist_ok=True)

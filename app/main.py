@@ -173,6 +173,12 @@ def voices_page():
     return FileResponse(STATIC / "voices.html")
 
 
+@app.get("/evals")
+def evals_page():
+    """Check the checker: mark the art check's claims right or false alarms, one at a time."""
+    return FileResponse(STATIC / "evals.html")
+
+
 @app.get("/renders")
 def renders_page():
     """The rendered book, page by page: each model's art and the art lettered, side by side."""
@@ -1890,3 +1896,29 @@ def studio_page_fix(slug: str, n: int, body: StudioFix):
 @app.put("/api/studio/{slug}/pages/{n}/words")
 def studio_page_words(slug: str, n: int, body: StudioWords):
     return _st(studio.save_words, slug, n, body.texts, body.delete)
+
+
+# ---- the art check's eval set (app/evalset.py) ----
+
+from . import evalset  # noqa: E402
+
+
+class EvalLabel(BaseModel):
+    answer: str | None = None
+    problem: int | None = None
+
+
+@app.get("/api/projects/{slug}/evals/art")
+def evals_queue(slug: str):
+    not_found(evalset.sync_approved, slug)
+    return not_found(evalset.queue, slug)
+
+
+@app.get("/api/projects/{slug}/evals/art/{cid}.png")
+def evals_image(slug: str, cid: str):
+    return FileResponse(not_found(evalset.image, slug, cid), headers={"Cache-Control": "max-age=86400"})
+
+
+@app.post("/api/projects/{slug}/evals/art/{cid}")
+def evals_label(slug: str, cid: str, body: EvalLabel):
+    return not_found(evalset.label, slug, cid, body.answer, body.problem)

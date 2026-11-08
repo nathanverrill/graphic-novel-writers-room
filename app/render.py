@@ -37,7 +37,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import artcheck, keypages, keys, lettering, projects, prompts, thumbnails, usage
+from . import artcheck, evalset, keypages, keys, lettering, projects, prompts, thumbnails, usage
 
 MODELS = {"sunburst": "openai/gpt-image-2.5-sunburst"}   # the only drawing model (Gemini dropped 2026-10-17: its pages looked cheap)
 OPENROUTER = "https://openrouter.ai/api/v1"
@@ -234,7 +234,7 @@ def page(slug, tag, spec, ctx, key):
     try:
         art, report, cost = artcheck.draw_checked(lambda text, r: generate(MODELS[tag], text, r, key),
                                                   prompt_for(spec, ctx, refs), refs, key, lettered=sfx or False,
-                                                  stage=stager(slug, tag, n))
+                                                  stage=stager(slug, tag, n), keep=evalset.keeper(slug, "page", n))
         d = folder(slug, tag, "art")
         d.mkdir(parents=True, exist_ok=True)
         (d / f"p{n:02d}.png").write_bytes(art)

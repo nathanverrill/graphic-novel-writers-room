@@ -189,10 +189,12 @@ def fix_note(problems):
             + "\nEvery visible hand has a thumb and four fingers. Every word is spelled exactly as written.")
 
 
-def draw_checked(generate, prompt, refs, key, script=None, tries=TRIES, lettered=True, stage=None):
+def draw_checked(generate, prompt, refs, key, script=None, tries=TRIES, lettered=True, stage=None, keep=None):
     """Draw, check, redraw with the problems named. Keeps the drawing with the fewest major problems.
-    stage(name, attempt), if given, hears "drawing" and "checking" as each try moves on."""
-    best, total, history = None, 0.0, []
+    stage(name, attempt), if given, hears "drawing" and "checking" as each try moves on.
+    keep(drawn, script, refs, lettered, model), if given, gets every attempt as (art, report, kept)
+    for the eval set (evalset.keeper); it never fails the drawing."""
+    best, total, history, drawn = None, 0.0, [], []
     note = ""
     stage = stage or (lambda name, attempt: None)
     for attempt in range(1, tries + 1):
@@ -203,10 +205,16 @@ def draw_checked(generate, prompt, refs, key, script=None, tries=TRIES, lettered
         total += (cost or 0) + (report.get("cost") or 0)
         majors = sum(p.get("severity") == "major" for p in report["problems"])
         history.append({"attempt": attempt, "majors": majors, "problems": report["problems"], "error": report.get("error")})
+        drawn.append((art, report))
         if best is None or majors < best[0]:
             best = (majors, art, report)
         if report["pass"]:
             break
         note = fix_note(report["problems"])
     majors, art, report = best
+    if keep:
+        try:
+            keep([(a, r, a is art) for a, r in drawn], script or prompt, refs, lettered, MODEL)
+        except Exception:      # noqa: BLE001 - the eval set never costs a drawing
+            pass
     return art, {**report, "attempts": history}, total

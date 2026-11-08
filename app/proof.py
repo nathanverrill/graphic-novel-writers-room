@@ -266,6 +266,11 @@ def approve(slug, n):
             raise ValueError(f"page {n} is being edited - save it first, then approve it")
         e.update(approved=True, at=time.strftime("%Y-%m-%dT%H:%M:%S"))
         _save(slug, data)
+    try:
+        from . import evalset
+        evalset.sync_approved(slug)
+    except Exception:      # noqa: BLE001 - approving never fails on the eval set
+        pass
     return page_status(slug, n)
 
 

@@ -26,7 +26,7 @@ import shutil
 import threading
 import time
 
-from . import artcheck, config, magic, openitems, phases, projects, render, review, riff, room, storydesk, thumbnails, usage
+from . import artcheck, config, evalset, magic, openitems, phases, projects, render, review, riff, room, storydesk, thumbnails, usage
 from .agents import load_roles
 
 TAG = "sunburst"
@@ -354,7 +354,8 @@ def redraw_lock(slug, folder, note=""):
             t0 = time.time()
             art, report, cost = artcheck.draw_checked(
                 lambda text, r: render.generate(render.MODELS[TAG], text, r, key), prompt, refs, key,
-                script=f"A character lock: one full-body figure of {name}, no text.\n\nLook: {look}", lettered=False)
+                script=f"A character lock: one full-body figure of {name}, no text.\n\nLook: {look}", lettered=False,
+                keep=evalset.keeper(slug, "lock", character=name))
             usage.ledger(slug, "studio", "lock", render.MODELS[TAG], cost, time.time() - t0,
                          character=name, tries=len(report["attempts"]), check_pass=report["pass"])
             if storydesk._img(d):
@@ -1294,7 +1295,7 @@ def _letter_with_model(slug, n, note, key):
         t0 = time.time()
         img, report, cost = artcheck.draw_checked(
             lambda text, r: render.generate(render.MODELS[TAG], text, r, key), prompt, refs, key,
-            script=lines, lettered=True, stage=render.stager(slug, TAG, n))
+            script=lines, lettered=True, stage=render.stager(slug, TAG, n), keep=evalset.keeper(slug, "letter", n))
         d = render.folder(slug, TAG, "lettered-model")
         d.mkdir(parents=True, exist_ok=True)
         (d / f"p{n:02d}.png").write_bytes(img)
@@ -1463,6 +1464,7 @@ def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
     refs += [r for r in render.references(slug, TAG, spec, ctx) if "as drawn before" not in r[0]]
     refs = refs[:render.MAX_REFS]
     sfx = render.sfx_words(spec, ctx)
+    evalset.fixed(slug, n, base, note, _script_of(slug, n), sfx or False, refs[1:])
     prompt = (render.prompt_for(spec, ctx, refs) +
               f"\n\n**THE FIX.** Image 1 is this page as drawn now. Redraw it the same - same panels, "
               f"compositions, characters, colours and style - and change only this:\n{note}\n")
@@ -1475,7 +1477,7 @@ def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
             img, report, cost = artcheck.draw_checked(
                 lambda text, r: render.generate(render.MODELS[TAG], text, r, key), prompt, refs, key,
                 script=f"{_script_of(slug, n)}\n\nThis drawing is a fix of the page: {note}", lettered=sfx or False,
-                stage=render.stager(slug, TAG, n))
+                stage=render.stager(slug, TAG, n), keep=evalset.keeper(slug, "fix", n))
             art.write_bytes(img)
             proof.keep_drawing(slug, n, "redrawn")
             render._update(slug, TAG, n, cost=cost, error=None, sfx_art=bool(sfx),
