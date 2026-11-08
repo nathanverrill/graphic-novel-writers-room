@@ -219,3 +219,11 @@ person has judged them, so the room collects the cases and asks, one at a time:
 Everything is in `campaigns/<slug>/_evals/art/` (cases.json, one PNG per case, refs/ by
 content hash); the underscore keeps agents from reading it, and git ignores it like renders/.
 Nothing reruns the check against the set yet: that is the next step.
+
+## Page versions (lettering page)
+
+**page versions** in the page's state bar lists every saved version of that page, newest first,
+each as its drawing with its own lettering laid over it (click for full size). While the page is
+being edited, **Use this version** puts back that version's art, words and placement; what the
+page had is kept in its history first. The page stays open: Save records the result as the next
+version, Discard undoes it. Not editing, the list is for looking only.

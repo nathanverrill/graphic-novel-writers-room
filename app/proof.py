@@ -256,6 +256,49 @@ def discard(slug, n):
     return page_status(slug, n)
 
 
+def versions(slug, n):
+    """Page n's saved versions, newest first: [{"id", "version", "t", "current"}]. "current" is the
+    version the page stands at (while editing, the one it was opened from)."""
+    e = page(slug, n)
+    now = label(e["version"]) if e else None
+    out = []
+    for p in reversed(_entries(slug, n)):
+        meta = json.loads((p / "meta.json").read_text())
+        if meta.get("version") and meta.get("what") in ("saved", "first", "migrated") and (p / "art.png").is_file():
+            out.append({"id": p.name, "version": meta["version"], "t": meta.get("t"), "what": meta["what"],
+                        "current": meta["version"] == now and not any(v["version"] == now for v in out)})
+    return out
+
+
+def version_art(slug, n, vid):
+    p = _history(slug, n) / vid
+    if "/" in vid or vid.startswith(".") or not (p / "meta.json").is_file():
+        raise FileNotFoundError(vid)
+    return p / "art.png"
+
+
+def use_version(slug, n, vid):
+    """Put page n back to an earlier saved version - its art, words and placement - inside the edit.
+    What the page has now is kept in the history first; Save records the result as the next version."""
+    from . import lettering, render, studio
+    _busy(slug, n)
+    e = page(slug, n)
+    if not e or not e.get("editing"):
+        raise ValueError(f"page {n} isn't being edited - Edit it first")
+    src = version_art(slug, n, vid).parent
+    art = _art(slug, n)
+    if not filecmp.cmp(art, src / "art.png", shallow=False):
+        keep_drawing(slug, n, "replaced")
+        tmp = art.with_name(f".use-{art.name}")
+        shutil.copyfile(src / "art.png", tmp)
+        os.replace(tmp, art)
+    with system(slug, n):
+        if (src / "layout.json").is_file():
+            lettering.write_spec(slug, n, json.loads((src / "layout.json").read_text()))
+        render.letter_pages(slug, studio.TAG, [n])
+    return page_status(slug, n)
+
+
 def approve(slug, n):
     with _io:
         data = _load(slug)

@@ -148,6 +148,16 @@
 .artcard .problems { font-size: .78rem; color: var(--muted); margin: .3rem 0 0; padding-left: 1.1rem; }
 dialog.final { border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.2rem; max-width: 30rem; }
 dialog.final::backdrop { background: rgba(0,0,0,.35); }
+dialog.pv { max-width: 46rem; width: calc(100vw - 32px); }
+.pvlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .8rem; max-height: 70vh; overflow-y: auto; margin-top: .6rem; }
+.pvlist figure { margin: 0; border: 1px solid var(--line); border-radius: 6px; padding: .4rem; display: grid; gap: .35rem; }
+.pvlist figure.now { border-color: var(--accent); }
+.pvart { position: relative; display: block; align-self: start; line-height: 0; }
+.pvart .pvwords { position: absolute; inset: 0; height: 100%; background: none; }
+.pvlist img { width: 100%; height: auto; display: block; border-radius: 3px; cursor: zoom-in; background: #eee; }
+.pvlist figcaption { font-size: .78rem; line-height: 1.35; }
+.pvlist figcaption small { color: var(--muted); display: block; }
+.pvlist button { font: inherit; font-size: .8rem; padding: .3rem .4rem; }
 .note { font-size: .74rem; color: var(--muted); }
 </style>
 </head>
@@ -241,6 +251,14 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
   <p class="note">This approves the page as saved: its art and its bubbles. Revise it later to change it.</p>
   <div class="toolrow" style="margin-top:.8rem"><button id="approve-go" class="go" style="width:auto">Approve</button>
   <button class="dlg-close">Cancel</button></div>
+  <p class="note err-line"></p>
+</dialog>
+
+<dialog class="final pv" id="pv-dlg">
+  <h3 style="margin-top:0" id="pv-title">Page versions</h3>
+  <p class="note" id="pv-said"></p>
+  <div class="pvlist" id="pv-list"></div>
+  <div class="toolrow" style="margin-top:.8rem"><button class="dlg-close">Close</button></div>
   <p class="note err-line"></p>
 </dialog>
 
@@ -398,7 +416,9 @@ function drawState() {
     bar.innerHTML = `<span class="what">Version ${s.version} · <b>Not approved</b></span>
       <button id="st-edit">Edit…</button><button class="go" id="st-approve" style="width:auto">Approve…</button>`;
   }
+  if (s) bar.insertAdjacentHTML("beforeend", '<a href="#" id="st-versions" title="Every saved version of this page">page versions</a>');
   const on = (id, fn) => { const el = $("#" + id, bar); if (el) el.onclick = e => { e.preventDefault(); fn(); }; };
+  on("st-versions", pageVersions);
   on("st-edit", () => openDlg("#edit-dlg", `Edit page ${page}`, "#edit-title"));
   on("st-approve", () => openDlg("#approve-dlg", `Approve page ${page}, version ${s.version}?`, "#approve-title"));
   on("st-save", () => act("save"));
@@ -409,6 +429,41 @@ function drawState() {
   $(".lt").classList.toggle("closed", !open);
   for (const id of ["aim", "art-go"]) $("#" + id).disabled = !open;
   $("#art-note").disabled = !open;
+}
+
+async function pageVersions() {
+  openDlg("#pv-dlg", `Page ${page} versions`, "#pv-title");
+  const editing = !!(pf && pf.state && pf.state.editing), n = page;
+  $("#pv-said").innerHTML = editing
+    ? "Using a version puts back its art, words and placement. The page stays open: <b>Save</b> records it as the next version, <b>Discard</b> undoes it. Nothing is lost - what the page has now is kept."
+    : "To use one, <b>Edit</b> the page first. Click a picture to see it full size.";
+  $("#pv-list").innerHTML = "<p class='note'>loading…</p>";
+  try {
+    const {versions} = await api("GET", `/api/projects/${slug}/proof/${n}/versions`);
+    const src = (v, w) => `/api/projects/${slug}/proof/${n}/versions/${encodeURIComponent(v.id)}.png${w ? "?w=" + w : ""}`;
+    $("#pv-list").innerHTML = versions.map(v => `
+      <figure class="${v.current ? "now" : ""}">
+        <a class="pvart" href="${src(v)}" target="_blank" rel="noopener"><img loading="lazy" src="${src(v, 320)}" alt="version ${v.version}"><img class="pvwords" loading="lazy" src="${src(v).replace(/\.png$/, ".svg")}" alt="" onerror="this.remove()"></a>
+        <figcaption><b>Version ${v.version}</b>${v.current ? (editing ? " · last saved" : " · now") : ""}
+          <small>${v.t ? new Date(v.t * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : ""}</small></figcaption>
+        ${editing ? `<button data-v="${v.id}">Use this version</button>` : ""}
+      </figure>`).join("") || "<p class='note'>No saved versions yet.</p>";
+    for (const b of $("#pv-list").querySelectorAll("button[data-v]")) b.onclick = async () => {
+      for (const x of $("#pv-list").querySelectorAll("button")) x.disabled = true;
+      b.textContent = "Putting it back…";
+      try {
+        await api("POST", `/api/projects/${slug}/proof/${n}/versions/${encodeURIComponent(b.dataset.v)}/use`);
+        $("#pv-dlg").close();
+        sel = null;
+        await loadPage();
+        $("#said").textContent = `Version ${b.closest("figure").querySelector("b").textContent.replace("Version ", "")} put back. Save to keep it, or Discard.`;
+      } catch (e) {
+        $("#pv-dlg .err-line").textContent = e.message;
+        for (const x of $("#pv-list").querySelectorAll("button")) x.disabled = false;
+        b.textContent = "Use this version";
+      }
+    };
+  } catch (e) { $("#pv-list").innerHTML = ""; $("#pv-dlg .err-line").textContent = e.message; }
 }
 
 function openDlg(id, title, titleId) {

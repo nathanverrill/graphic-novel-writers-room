@@ -1603,6 +1603,43 @@ def proof_discard(slug: str, page: int):
     return _st(proof.discard, slug, page)
 
 
+@app.get("/api/projects/{slug}/proof/{page}/versions")
+def proof_versions(slug: str, page: int):
+    return {"versions": not_found(proof.versions, slug, page)}
+
+
+@app.get("/api/projects/{slug}/proof/{page}/versions/{vid}.png")
+def proof_version_art(slug: str, page: int, vid: str, w: int = 0):
+    """A saved version's drawing; w= gives a small copy for the list."""
+    path = not_found(proof.version_art, slug, page, vid)
+    if not w:
+        return FileResponse(path)
+    from PIL import Image
+    im = Image.open(path)
+    im.thumbnail((min(max(w, 60), 600), 10000))
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, "JPEG", quality=80)
+    return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/api/projects/{slug}/proof/{page}/versions/{vid}.svg")
+def proof_version_letters(slug: str, page: int, vid: str):
+    """A saved version's lettering, as it was saved, to lay over its drawing."""
+    art = not_found(proof.version_art, slug, page, vid)
+    layout = art.parent / "layout.json"
+    if not layout.is_file():
+        raise HTTPException(404, "this version kept no lettering")
+    spec = json.loads(layout.read_text())
+    rects = lettering.detect_rects(spec, art.read_bytes()) or lettering.panel_rects(spec)
+    svg = lettering.svg(spec, {**prompts.context(slug), "page_label": False}, rects)
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.post("/api/projects/{slug}/proof/{page}/versions/{vid}/use")
+def proof_use_version(slug: str, page: int, vid: str):
+    return _st(proof.use_version, slug, page, vid)
+
+
 @app.post("/api/projects/{slug}/proof/{page}/approve")
 def proof_approve(slug: str, page: int):
     return _st(proof.approve, slug, page)
