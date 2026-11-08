@@ -188,7 +188,7 @@ dialog.final::backdrop { background: rgba(0,0,0,.35); }
     </div>
     <p class="note"><b>Art only</b> (or <b>B</b>) hides the bubbles to check the drawing — click it to note what to change. Drag a balloon by its outline to move it — anywhere, across panels.
     <b>Double-click</b> one to edit its words in place. A selected balloon shows its
-    dashed line to where its tail aims — <b>click the speaker's head</b> to aim it there (or drag the dot). <b>Esc</b> lets go. Drag a kind or a script line from the right
+    dashed line to where its tail aims — <b>drag the dot</b> onto the speaker to aim it. A click off it, or <b>Esc</b>, lets go. Drag a kind or a script line from the right
     straight onto the page. Delete removes the selection. <span id="said"></span></p>
   </main>
 
@@ -524,8 +524,12 @@ async function loadPage() {
   if (location.hash !== "#" + page) history.replaceState(null, "", "#" + page);      // the page is in the link: …/letter?p=book#38
   const ch = (book.chapters || []).find(c => page >= c.first && page <= c.last);
   $("#ptitle").textContent = `Page ${page}` + (ch ? ` · ${ch.name}` : "");
-  [d, pf] = await Promise.all([api("GET", `/api/projects/${slug}/lettering/${page}`),
-                               api("GET", `/api/projects/${slug}/proof/${page}`).catch(() => null)]);
+  const seq = ++loads;
+  const got = await Promise.all([api("GET", `/api/projects/${slug}/lettering/${page}`),
+                                 api("GET", `/api/projects/${slug}/proof/${page}`).catch(() => null)]);
+  if (seq !== loads) return;          // a newer load is on its way: this one is already out of date
+  if (dragging) { stale = true; return; }     // never redraw under a drag: the item held would be swapped out
+  [d, pf] = got;
   drawState();
   pins = loadPins();
   drawArtCard();
@@ -570,6 +574,7 @@ function drawHits() {
     if (!b) continue;
     const hit = document.createElement("div");
     hit.className = "hit" + (sel === it.i ? " sel" : "");
+    hit.dataset.i = it.i;
     hit.style.left = (b[0] * 100) + "%";
     hit.style.top = (b[1] * 100) + "%";
     hit.style.width = ((b[2] - b[0]) * 100) + "%";
@@ -598,8 +603,7 @@ function drawHits() {
       host.append(t);
     }
   }
-  // a balloon selected, a click on the art aims its tail there: click the bubble, then the speaker's head
-  $("#stage").onpointerdown = async e => {
+  $("#stage").onpointerdown = e => {
     if ($("#stage").classList.contains("bare")) {      // art only: a click is a note on the drawing
       if (e.target.closest(".pin, .pinnote") || !(pf && pf.open) || $("#stage").classList.contains("redrawing")) return;
       e.preventDefault();      // keep the focus for the note box that opens
@@ -608,14 +612,8 @@ function drawHits() {
       savePins(); drawPins(pins.length - 1);
       return;
     }
-    if (e.target !== $("#stage") && e.target !== $("#hits") && !e.target.closest(".aimline")) return;
-    const it = sel != null && d.items.find(x => x.i === sel);
-    if (it && TAILED.includes(it.type) && pf && pf.open) {
-      const [fx, fy] = frac(e);
-      const [x, y] = inPanel(fx, fy, it.panel || 1);
-      await save(it.i, {tail_x: x, tail_y: y});
-      $("#said").textContent = `${it.speaker || "the balloon"}'s tail now points there. Esc to finish.`;
-    } else select(null);
+    // a click off every item lets go of the one selected; a tail moves only by dragging its target
+    if (e.target === $("#stage") || e.target === $("#hits") || e.target.closest(".aimline") || e.target.id === "art") select(null);
   };
 }
 
@@ -624,6 +622,8 @@ const TAILED = ["balloon", "whisper", "thought", "shout"];
 function dragItem(e, it, hit) {
   e.preventDefault(); e.stopPropagation();
   select(it.i);
+  hit = $(`#hits .hit[data-i="${it.i}"]`) || hit;      // select() drew the hit areas again
+  grab();
   const b = d.boxes[it.i], [sx, sy] = frac(e);
   const off = [sx - (b[0] + b[2]) / 2, sy - (b[1] + b[3]) / 2];
   const svg = $("#layer svg");
@@ -641,17 +641,20 @@ function dragItem(e, it, hit) {
   };
   const up = async () => {
     window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
-    if (!moved) return;
+    if (!moved) return letGo();
     const cx = fx - off[0], cy = fy - off[1];
     const panel = panelAt(cx, cy, it.panel);
     const [x, y] = inPanel(cx, cy, panel);
-    await save(it.i, {x, y, panel});
+    const saved = save(it.i, {x, y, panel});
+    letGo();
+    await saved;
   };
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
 }
 
 function dragTail(e, it, handle) {
   e.preventDefault(); e.stopPropagation();
+  grab();
   let fx, fy, moved = false;
   const line = $("#hits .aimline line");
   const move = ev => {
@@ -661,9 +664,11 @@ function dragTail(e, it, handle) {
   };
   const up = async () => {
     window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
-    if (!moved) return;
+    if (!moved) return letGo();
     const [x, y] = inPanel(fx, fy, it.panel || 1);    // the tail may aim a little outside too
-    await save(it.i, {tail_x: x, tail_y: y});
+    const saved = save(it.i, {tail_x: x, tail_y: y});
+    letGo();
+    await saved;
   };
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
 }
@@ -808,13 +813,27 @@ function drawRail() {
 
 function select(i) { sel = i; drawHits(); drawRail(); }
 
-async function save(i, change) {
-  try {
-    d = await api("PUT", `/api/projects/${slug}/lettering/${page}`, {changes: {[i]: change}});
-  } catch (e) {      // not being edited, or refused: say so, and show the page as it is
-    $("#said").textContent = e.message;
-  }
-  await loadPage();
+// Saves go one at a time, in the order made, and the page is drawn again once, after the last.
+// A drag holds the redraw until it ends.
+let queue = Promise.resolve(), waiting = 0, loads = 0, dragging = false, stale = false;
+
+function save(i, change) {
+  waiting++;
+  queue = queue.then(async () => {
+    try {
+      await api("PUT", `/api/projects/${slug}/lettering/${page}`, {changes: {[i]: change}});
+    } catch (e) {      // not being edited, or refused: say so, and show the page as it is
+      $("#said").textContent = e.message;
+    }
+    if (--waiting === 0) await loadPage();
+  });
+  return queue;
+}
+
+function grab() { dragging = true; }
+function letGo() {
+  dragging = false;
+  if (stale && !waiting) { stale = false; loadPage(); }
 }
 
 // ---- the proof: art, tails, and the page's version: edit, save, discard, approve -----------
