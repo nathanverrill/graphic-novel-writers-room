@@ -7,10 +7,11 @@ Agents' agent.json files hold no keys, so they can be committed.
 import json
 import os
 import threading
+from pathlib import Path
 
 from .config import ROOT
 
-SECRETS_DIR = ROOT / "secrets"
+SECRETS_DIR = Path(os.environ.get("SECRETS_DIR") or ROOT / "secrets")
 KEYS_FILE = SECRETS_DIR / "keys.json"
 _lock = threading.Lock()
 

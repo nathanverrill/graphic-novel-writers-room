@@ -1,0 +1,12 @@
+# Start strict on what breaks code (pyflakes, syntax), loose on style; tighten over time.
+target-version = "py312"
+line-length = 120
+extend-exclude = ["instances", "campaigns", "backups", "art/data", "*/data"]
+
+[lint]
+select = ["F", "E9"]
+
+[lint.per-file-ignores]
+# the script-style tests import modules to patch them; scripts are one-offs
+"tests/*" = ["F401", "F541", "F811"]
+"scripts/*" = ["F401", "F841"]

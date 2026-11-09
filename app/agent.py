@@ -20,7 +20,7 @@ import re
 from . import llm, projects, review, rules, search, thumbnails, keypages
 from . import readers
 from . import agents as agents_mod
-from .agents import IMAGE_TYPES, gather_context, random_entry
+from .agents import gather_context, random_entry
 from .usage import CallLogger
 
 REF_PREFIX = "campaigns/"  # the showrunner's material: intake's to read (app/intake.py), nobody else's

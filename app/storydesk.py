@@ -21,7 +21,6 @@ import json
 import re
 import threading
 import time
-from pathlib import Path
 
 from . import artcheck, evalset, projects, render, usage
 

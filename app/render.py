@@ -126,7 +126,7 @@ def references(slug, tag, spec, ctx):
         out.append(("the style plate - draw in exactly this style", plate(slug)))
     key = keypages.of(slug, spec.get("page"))
     if key and key["art"]:
-        out.append((f"this page as drawn before - stay close to its composition", key["art"]))
+        out.append(("this page as drawn before - stay close to its composition", key["art"]))
     names, _, _ = prompts.page_cast(spec, ctx)
     # a page can name its own lock folders for a character - {"ALEX": ["alex-2070"]} on the prologue,
     # where Alex is in his forties; a list when the page shows him at two ages

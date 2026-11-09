@@ -1,0 +1,61 @@
+"""The app's main routes, in process, against a temp data folder and no provider.
+
+The data folders are set by env before the app is imported (app/config.py), so nothing
+here reads or writes the real campaigns/, secrets/ or logs/.
+"""
+import os
+import tempfile
+from pathlib import Path
+
+import pytest
+
+TMP = Path(tempfile.mkdtemp(prefix="room-api-"))
+for name in ("CAMPAIGNS_DIR", "LOGS_DIR", "DEBUG_DIR", "SECRETS_DIR"):
+    os.environ[name] = str(TMP / name.split("_")[0].lower())
+    Path(os.environ[name]).mkdir(parents=True)
+os.environ.pop("S3_ENDPOINT", None)
+os.environ["OPENSEARCH_URL"] = "http://127.0.0.1:9"     # nothing there: search is optional
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import config  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def client():
+    assert config.CAMPAIGNS_DIR == TMP / "campaigns"
+    with TestClient(app) as c:        # runs the lifespan: startup log, migrations, search thread
+        yield c
+
+
+def test_healthz(client):
+    r = client.get("/healthz")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] in ("ok", "degraded")
+    assert any("OPENSEARCH_URL" in p or "opensearch" in p for p in body["problems"])
+
+
+def test_pages_load(client):
+    for path in ("/", "/studio", "/letter"):
+        assert client.get(path).status_code == 200, path
+
+
+def test_campaign_round_trip(client):
+    assert client.get("/api/projects").json() == {"projects": []}
+    r = client.post("/api/projects", json={"title": "Smoke Test", "pitch": "A test book."})
+    assert r.status_code == 200, r.text
+    slug = r.json()["slug"]
+    assert (TMP / "campaigns" / slug).is_dir()
+    assert client.post("/api/projects", json={"title": "Smoke Test", "pitch": "again"}).status_code == 409
+    assert slug in client.get("/api/projects").json()["projects"]
+    p = client.get(f"/api/projects/{slug}").json()
+    assert p["slug"] == slug
+    r = client.put(f"/api/projects/{slug}/artifacts/notes.md", json={"content": "# notes\nhello\n"})
+    assert r.status_code == 200, r.text
+    assert "hello" in client.get(f"/api/projects/{slug}/artifacts/notes.md").text
+
+
+def test_unknown_project_is_404(client):
+    assert client.get("/api/projects/no-such-book").status_code == 404

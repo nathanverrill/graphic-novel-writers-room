@@ -32,7 +32,7 @@ import re
 import threading
 import time
 
-from . import notes as notes_mod, phases, projects, review, room
+from . import phases, projects, review, room
 from .agents import load_roles
 
 STEPS = ("development", "drafts", "audition", "page1", "writing", "coldread", "analysis", "layouts", "execution", "final")

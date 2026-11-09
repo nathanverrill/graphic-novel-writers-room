@@ -1,0 +1,58 @@
+# On every push and PR: lint, tests, build the images, and bring the stack up against the
+# mock provider. On main, also push the images tagged with the commit (needs the GCP
+# secrets below; without them the push step is skipped).
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: system libraries for the renderer
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libcairo2 fonts-comic-neue
+      - name: install
+        run: |
+          pip install --require-hashes -r requirements.txt
+          pip install -r requirements-dev.txt
+      - run: ruff check app tests scripts sheets art
+      - run: python -m pytest tests -q
+
+  images:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      APP_TAG: ${{ github.sha }}
+      GIT_SHA: ${{ github.sha }}
+      REGISTRY: ${{ vars.REGISTRY || 'writers-room' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: docker compose build app sheets art
+      - name: smoke test the stack
+        run: |
+          mkdir -p instances/ci/{campaigns,debug,sheets-characters} secrets logs
+          cp -R agents instances/ci/agents && cp pricing.json instances/ci/pricing.json
+          export INSTANCE=ci PORT=8000 OPENAI_BASE_URL=http://mock:8765/v1
+          docker compose -p ci -f docker-compose.yml -f docker-compose.instance.yml --profile mock up -d
+          for i in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' ci-app-1)" = healthy ] && break; sleep 3
+          done
+          curl -sf localhost:8000/healthz
+          curl -sf -o /dev/null localhost:8000/
+          curl -sf -o /dev/null localhost:8000/sheets/
+          curl -sf -o /dev/null localhost:8000/art/
+      - name: logs on failure
+        if: failure()
+        run: docker compose -p ci logs --tail 200
+      - name: push (main only)
+        if: github.ref == 'refs/heads/main' && vars.REGISTRY != ''
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          echo "$GCP_SA_KEY" | docker login -u _json_key --password-stdin "https://${REGISTRY%%/*}"
+          docker compose push app sheets art

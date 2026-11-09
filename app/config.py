@@ -9,12 +9,14 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-AGENTS_DIR = ROOT / "agents"   # one folder per agent, plus agents.json
-CAMPAIGNS_DIR = ROOT / "campaigns"     # a campaign is a project: rules/ · input/ · preproduction/ · production/
+# The data folders default to the checkout; each can be set by env, so the code and the
+# book don't have to live in one folder (and tests can point at a temp one).
+AGENTS_DIR = Path(os.environ.get("AGENTS_DIR") or ROOT / "agents")   # one folder per agent, plus agents.json
+CAMPAIGNS_DIR = Path(os.environ.get("CAMPAIGNS_DIR") or ROOT / "campaigns")   # a campaign is a project: rules/ · input/ · preproduction/ · production/
 # the desks inside a campaign - preproduction/ and production/ - are named in projects.py
 TOOLS_DIR = AGENTS_DIR / "tools"       # what an agent can call: one json schema per tool
-LOGS_DIR = ROOT / "logs"               # usage ledger
-DEBUG_DIR = ROOT / "debug"             # last run's prompts and raw replies (app/intake.py)
+LOGS_DIR = Path(os.environ.get("LOGS_DIR") or ROOT / "logs")      # usage ledger
+DEBUG_DIR = Path(os.environ.get("DEBUG_DIR") or ROOT / "debug")   # last run's prompts and raw replies (app/intake.py)
 PRICING_FILE = ROOT / "pricing.json"
 REFERENCE_MODES = ("full", "list")
 
@@ -213,6 +215,11 @@ SETTINGS = [
     ("SHEETS_CHARACTERS", "", "sheets/characters folder, if not the default", False),
     ("ART_URL", "", "Art Department container, proxied at /art", False),
     ("GIT_SHA", "", "the commit this image was built from (set at build)", False),
+    ("AGENTS_DIR", "", "agents folder, if not ./agents", False),
+    ("CAMPAIGNS_DIR", "", "campaigns folder, if not ./campaigns", False),
+    ("LOGS_DIR", "", "logs folder, if not ./logs", False),
+    ("DEBUG_DIR", "", "debug folder, if not ./debug", False),
+    ("SECRETS_DIR", "", "saved keys folder, if not ./secrets", False),
 ]
 
 
