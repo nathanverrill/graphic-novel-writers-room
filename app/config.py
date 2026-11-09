@@ -175,3 +175,51 @@ class AgentConfig:
 
 AgentConfig.FILE_KEYS = tuple(f.name for f in fields(AgentConfig)
                               if f.name not in ("api_key", "image_api_key", "key_source", "image_key_source"))
+
+
+# ---- every setting the room reads from the environment, in one list ----------------------
+# (name, default, what it is, secret). The code still reads each one where it is used, with
+# env(); this list is what /healthz shows, what startup logs, and what tests/test_settings.py
+# holds every env() call and .env.example to, so a new setting can't go unlisted.
+SETTINGS = [
+    ("OPENAI_BASE_URL", "https://api.openai.com/v1", "chat provider, any OpenAI-compatible URL", False),
+    ("OPENAI_API_KEY", "", "key for the default provider (keys saved in the UI win)", True),
+    ("OPENAI_MODEL", "gpt-4o", "default chat model", False),
+    ("OPENAI_TEMPERATURE", "", "blank = not sent", False),
+    ("OPENAI_MAX_TOKENS", "", "blank = provider default", False),
+    ("OPENAI_TIMEOUT", "300", "seconds per call", False),
+    ("SEND_IMAGES", "true", "send reference images to the model", False),
+    ("AGENT_MAX_STEPS", "12", "model calls per agent turn", False),
+    ("REFERENCES_MODE", "full", "full | list", False),
+    ("IMAGE_MODEL", "", "default image model", False),
+    ("IMAGE_SIZE", "1024x1024", "default image size", False),
+    ("IMAGE_BASE_URL", "", "image host, if not the chat host", False),
+    ("IMAGE_API_KEY", "", "key for IMAGE_BASE_URL", True),
+    ("OPENROUTER_API_KEY", "", "OpenRouter key for the renderer", True),
+    ("LETTERING_PT", "7.5", "ASCII previews: lettering size", False),
+    ("PAGE_TRIM", "6.625x10.25", "page trim in inches", False),
+    ("RENDER_WORKERS", "", "pages drawn at once", False),
+    ("FINAL_WORKERS", "8", "pages lettered at once", False),
+    ("S3_ENDPOINT", "", "object store; blank = plain files", False),
+    ("S3_BUCKET", "writers-room", "bucket", False),
+    ("S3_REGION", "us-east-1", "region", False),
+    ("S3_ACCESS_KEY", "", "object store user", False),
+    ("S3_SECRET_KEY", "", "object store password", True),
+    ("S3_SYNC_SECONDS", "2", "ledger sync interval", False),
+    ("OPENSEARCH_URL", "http://localhost:9200", "search index", False),
+    ("OLLAMA_URL", "http://localhost:11434", "embedding server (optional)", False),
+    ("EMBED_MODEL", "embeddinggemma", "embedding model", False),
+    ("SHEETS_URL", "", "sheets container, proxied at /sheets", False),
+    ("SHEETS_CHARACTERS", "", "sheets/characters folder, if not the default", False),
+    ("ART_URL", "", "Art Department container, proxied at /art", False),
+    ("GIT_SHA", "", "the commit this image was built from (set at build)", False),
+]
+
+
+def settings_report():
+    """Every setting with its value as resolved, secrets shown only as set or not."""
+    out = {}
+    for name, default, _what, secret in SETTINGS:
+        value = env(name, default)
+        out[name] = ("set" if value else "") if secret else value
+    return out

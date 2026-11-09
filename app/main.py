@@ -38,6 +38,8 @@ def index_in_background(slug=None):
 
 @asynccontextmanager
 async def lifespan(_app):
+    from . import health
+    health.log_startup()     # the commit, every setting (keys masked), and any misconfiguration
     objectstore.start()      # no-op unless S3_ENDPOINT is set
     for slug in projects.list_projects():     # a campaign laid out the old way gets its two desks
         if projects.migrate(slug):
@@ -70,6 +72,13 @@ async def revalidate_pages(request: Request, call_next):
         response.headers["Cache-Control"] = "no-cache"
     return response
 app.mount("/mcp", room_mcp.streamable_http_app(streamable_http_path="/"))   # POST http://host/mcp
+
+
+@app.get("/healthz")
+def healthz():
+    """For the container healthcheck: the process answers. 200 always; the body says what's wrong."""
+    from . import health
+    return health.report()
 
 
 def not_found(fn, *args, **kw):
