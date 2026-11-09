@@ -1,6 +1,21 @@
 # Plan: containers and best practices
 
-Status: plan only, nothing built. Written 2026-11-09 from the repo on branch `art-evals`.
+Status (2026-11-09, branch `containers-refactor`, not pushed, nothing on the VM):
+
+| Step | State |
+|---|---|
+| 1 Safe builds | done |
+| 2 Config | done |
+| 3 Secrets | code done (`NAME_FILE`, `SECRETS_PATH`); Secret Manager and key rotation not done |
+| 4 Image deploys | CI and `deploy/gcp/release.sh` written; never run against the VM; no registry yet |
+| 5 Worker | job records persist across restarts; jobs still run in the app process |
+| 6 Tests + CI | done; `test_production` and `test_prompts` were failing before and are marked known |
+| 7 Split files | not started |
+| 8 Shared code | done as one canonical copy + drift test (Cloud Run `--source` needs a copy per tool) |
+| 9 Data apart | data folders settable by env; nothing moved |
+| 10 Logs | not started |
+
+Written 2026-11-09 from the repo on branch `art-evals`.
 No step here touches the VM until the go-ahead, and each VM step starts with a backup
 (docs/operations-notes.md §6).
 
