@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 TMP = Path(tempfile.mkdtemp(prefix="room-api-"))
-for name in ("CAMPAIGNS_DIR", "LOGS_DIR", "DEBUG_DIR", "SECRETS_DIR"):
+for name in ("CAMPAIGNS_DIR", "LOGS_DIR", "DEBUG_DIR", "SECRETS_DIR", "STATE_DIR"):
     os.environ[name] = str(TMP / name.split("_")[0].lower())
     Path(os.environ[name]).mkdir(parents=True)
 os.environ.pop("S3_ENDPOINT", None)

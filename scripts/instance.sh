@@ -9,5 +9,6 @@ if [ ! -d "instances/$name" ]; then
   cp -R campaigns "instances/$name/campaigns"; cp -R agents "instances/$name/agents"; cp pricing.json "instances/$name/pricing.json"
   echo "instances/$name: made from the first instance's campaigns, agents and pricing"
 fi
+mkdir -p "instances/$name/state"   # job records (app/jobs.py)
 INSTANCE=$name PORT=$port docker compose -p "writers-room-$name" -f docker-compose.yml -f docker-compose.instance.yml up -d --build
 echo "http://localhost:$port"

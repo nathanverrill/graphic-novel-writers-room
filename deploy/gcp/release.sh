@@ -87,6 +87,8 @@ gcloud compute ssh "$NAME" --project "$PROJECT" --zone "$ZONE" --command "
   fi
 
   echo '== 5. start'
+  uid=\$(grep '^ROOM_UID=' .env | cut -d= -f2); gid=\$(grep '^ROOM_GID=' .env | cut -d= -f2)
+  sudo mkdir -p state && sudo chown \${uid:-1000}:\${gid:-1000} state   # job records (app/jobs.py)
   set_env() { if grep -q \"^\$1=\" .env; then sudo sed -i \"s|^\$1=.*|\$1=\$2|\" .env; else echo \"\$1=\$2\" | sudo tee -a .env >/dev/null; fi; }
   set_env APP_TAG \$tag
   [ -n '$REGISTRY' ] && set_env REGISTRY '$REGISTRY' || set_env REGISTRY writers-room

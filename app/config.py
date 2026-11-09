@@ -228,6 +228,7 @@ SETTINGS = [
     ("LOGS_DIR", "", "logs folder, if not ./logs", False),
     ("DEBUG_DIR", "", "debug folder, if not ./debug", False),
     ("SECRETS_DIR", "", "saved keys folder, if not ./secrets", False),
+    ("STATE_DIR", "", "job records folder, if not ./state", False),
 ]
 
 

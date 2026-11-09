@@ -22,13 +22,13 @@ import re
 import threading
 import time
 
-from . import artcheck, evalset, projects, render, usage
+from . import artcheck, evalset, jobs, projects, render, usage
 
 TEXT_MODEL = "anthropic/claude-opus-5.5"
 LOCK_MODEL = "sunburst"          # locks are drawn with GPT Image 2.5 Sunburst only
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 _lock = threading.Lock()
-_jobs = {}                       # (slug, kind, key) -> {"state", "started", "error", ...}
+_jobs = jobs.JobTable("storydesk")   # kept across restarts (app/jobs.py); (slug, kind, key) -> {"state", "started", "error", ...}
 
 
 def _hash(text):

@@ -17,6 +17,7 @@ services:
       - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
       - ${SECRETS_PATH:-./secrets}:/app/secrets:ro
       - ./instances/${INSTANCE:-two}/debug:/app/debug
+      - ./instances/${INSTANCE:-two}/state:/app/state
   seaweedfs:
     ports: !override []
   opensearch:

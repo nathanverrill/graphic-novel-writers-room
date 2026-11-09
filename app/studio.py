@@ -26,7 +26,7 @@ import shutil
 import threading
 import time
 
-from . import artcheck, config, evalset, magic, openitems, phases, projects, render, review, riff, room, storydesk, thumbnails, usage
+from . import artcheck, config, evalset, jobs, magic, openitems, phases, projects, render, review, riff, room, storydesk, thumbnails, usage
 from .agents import load_roles
 
 TAG = "sunburst"
@@ -262,7 +262,7 @@ def remove_file(slug, rel):
 # ---- character art locks -------------------------------------------------------------------
 
 LOCKS_DIR = "style/locks"
-_lock_jobs = {}
+_lock_jobs = jobs.JobTable("studio.lock")     # kept across restarts (app/jobs.py)
 
 
 def _lock_dir(slug, name):
@@ -1332,7 +1332,7 @@ def reletter(slug, n, note, kept=False):
     return _fix_jobs[jk]
 
 
-_fix_jobs = {}
+_fix_jobs = jobs.JobTable("studio.fix")
 
 
 def _proof_refresh(slug, n):
@@ -1516,7 +1516,7 @@ def page_state(slug, n):
 # ---- an undrawn page: lay it out, then draw it -------------------------------------------------
 
 DRAW_SECONDS = 120      # a page's draw, check and lettering when the book has no timings yet
-_layout_jobs = {}
+_layout_jobs = jobs.JobTable("studio.layout")
 
 LAYOUT_ASK = """You are the layout artist of {title}. Lay out page {n} only, as one ```layout block of JSON.
 

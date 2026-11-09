@@ -46,6 +46,7 @@ services:
       - ${SECRETS_PATH:-./secrets}:/app/secrets       # API keys saved from the UI (git-ignored)
       - ./debug:/app/debug           # last intake run: what was sent, what came back
       - ./logs:/app/logs             # logs/usage.jsonl: every model call and drawn page, kept across rebuilds
+      - ./state:/app/state           # job records, so a restart doesn't lose them (app/jobs.py)
       - ./sheets/characters:/app/sheets/characters:ro   # which characters have a sheet (app/draftedit.py)
     depends_on:
       seaweedfs:

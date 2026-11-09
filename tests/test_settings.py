@@ -7,7 +7,7 @@ from app import config
 ROOT = Path(__file__).resolve().parent.parent
 CALL = re.compile(r'(?:\benv|env_int|env_float|os\.getenv|os\.environ\.get)\(\s*["\']([A-Z][A-Z0-9_]+)["\']')
 # set by the build or the deploy, not by a person editing .env
-NOT_IN_EXAMPLE = {"GIT_SHA", "AGENTS_DIR", "CAMPAIGNS_DIR", "LOGS_DIR", "DEBUG_DIR", "SECRETS_DIR", "SHEETS_URL", "ART_URL", "SHEETS_CHARACTERS", "RENDER_WORKERS", "FINAL_WORKERS"}
+NOT_IN_EXAMPLE = {"GIT_SHA", "AGENTS_DIR", "CAMPAIGNS_DIR", "LOGS_DIR", "DEBUG_DIR", "SECRETS_DIR", "STATE_DIR", "SHEETS_URL", "ART_URL", "SHEETS_CHARACTERS", "RENDER_WORKERS", "FINAL_WORKERS"}
 
 
 def used():

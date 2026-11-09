@@ -48,6 +48,9 @@ async def lifespan(_app):
             print(f"{slug}: round {rid} was running when the app last stopped; marked interrupted", flush=True)
         if magic.close_stale(slug):
             print(f"{slug}: production was running when the app last stopped; marked failed, resumable", flush=True)
+    from . import jobs, studio  # noqa: F401 - studio's job tables load on import
+    for job in jobs.close_interrupted():
+        print(f"{job}: was running when the app last stopped; marked failed", flush=True)
     index_in_background()
     threading.Thread(target=search.watch, args=(0.5, lambda msg: print(f"search: {msg}")),
                      daemon=True).start()   # a file changes, its passages are reindexed

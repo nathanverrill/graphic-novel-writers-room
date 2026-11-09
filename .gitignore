@@ -284,3 +284,6 @@ campaigns/*/style/props/previous-v*.png
 
 # the art check eval set: drawings and their answers live with the campaign data, like renders/
 campaigns/*/_evals/
+
+# job records kept across restarts (app/jobs.py)
+state/
