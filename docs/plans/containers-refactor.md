@@ -7,7 +7,7 @@ Status (2026-11-09, branch `containers-refactor`, not pushed, nothing on the VM)
 | 1 Safe builds | done |
 | 2 Config | done |
 | 3 Secrets | code done (`NAME_FILE`, `SECRETS_PATH`); Secret Manager and key rotation not done |
-| 4 Image deploys | CI and `deploy/gcp/release.sh` written; never run against the VM; no registry yet |
+| 4 Image deploys | CI pushes to GitHub's registry (ghcr.io) on main; `deploy/gcp/release.sh` written, never run against the VM |
 | 5 Worker | job records persist across restarts; jobs still run in the app process |
 | 6 Tests + CI | done; `test_production` and `test_prompts` were failing before and are marked known |
 | 7 Split files | not started |
@@ -56,8 +56,8 @@ What hurts, in order of cost:
  seaweedfs (renders, ledger)   opensearch (search)
 ```
 
-- **One image per service, built from a git commit, tagged with the SHA**, pushed to Artifact
-  Registry. The VM runs `docker compose pull && up -d` on a tag. Rollback = the previous tag.
+- **One image per service, built from a git commit, tagged with the SHA**, pushed to GitHub's container
+  registry (ghcr.io). The VM runs `docker compose pull && up -d` on a tag. Rollback = the previous tag.
 - **Code in the image, data in volumes.** Nothing under `app/` is ever copied onto the VM.
 - **Web and work split.** `app` answers requests and queues jobs; `worker` (same image,
   different command) runs drawing, lettering, intake and production. Job state is stored, so
@@ -97,7 +97,7 @@ Each step is its own PR, works on its own, and can be reverted alone.
 
 ### 4. Image deploys instead of file copies
 - GitHub Actions: on push to `main`, build each image, run tests (step 6), push
-  `…/writers-room/app:<sha>`.
+  `ghcr.io/nathanverrill/graphic-novel-writers-room/app:<sha>`.
 - `deploy/gcp/deploy.sh` sets `APP_TAG=<sha>` in the VM's `.env` and runs `compose pull && up -d`.
   `scripts/rollback.sh <sha>` does the same with an older tag.
 - Keep the VM's checkout for compose files only, or replace it with a single released

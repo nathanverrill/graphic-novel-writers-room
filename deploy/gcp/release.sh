@@ -12,7 +12,10 @@
 #      copied; they are not touched by a release)
 #   2. stops if the app log shows a POST or PUT in the last 15 minutes (someone is saving)
 #   3. checks out the commit (detached; fails safely if it would overwrite the book's live edits)
-#   4. pulls the images tagged with the commit if REGISTRY is set, else builds them on the VM
+#   4. pulls the images tagged with the commit if REGISTRY is set, else builds them on the VM.
+#      CI pushes to REGISTRY=ghcr.io/nathanverrill/graphic-novel-writers-room on main. The repo
+#      is private, so the VM logs in once: a classic GitHub token with read:packages only,
+#        echo <token> | sudo docker login ghcr.io -u nathanverrill --password-stdin
 #   5. sets APP_TAG in .env, recreates app, sheets and art, waits for /healthz
 #   6. not healthy in 3 minutes: puts back the previous commit and tag, and says so
 #
@@ -50,7 +53,7 @@ gcloud compute ssh "$NAME" --project "$PROJECT" --zone "$ZONE" --command "
     echo \"== rollback to \$sha\"
   fi
   short=\${sha:0:7}
-  tag=\$short
+  tag=\$short; [ -n '$REGISTRY' ] && tag=\$sha   # CI tags the registry images with the full commit
 
   echo \"== now: \$prev_sha (tag \${prev_tag:-none}); releasing \$sha\"
   if [ -n \"${DRY:-}\" ]; then echo 'DRY: stopping here'; exit 0; fi
