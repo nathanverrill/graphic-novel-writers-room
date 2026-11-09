@@ -15,7 +15,7 @@ services:
       - ./instances/${INSTANCE:-two}/agents:/app/agents
       - ./instances/${INSTANCE:-two}/campaigns:/app/campaigns
       - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
-      - ./secrets:/app/secrets:ro
+      - ${SECRETS_PATH:-./secrets}:/app/secrets:ro
       - ./instances/${INSTANCE:-two}/debug:/app/debug
   seaweedfs:
     ports: !override []
@@ -25,4 +25,4 @@ services:
     volumes: !override
       - ./instances/${INSTANCE:-two}/sheets-characters:/app/sheets/characters
       - ./instances/${INSTANCE:-two}/campaigns:/app/campaigns:ro
-      - ./secrets:/app/secrets:ro
+      - ${SECRETS_PATH:-./secrets}:/app/secrets:ro

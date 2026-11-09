@@ -37,7 +37,15 @@ load_env()
 
 
 def env(name, default=""):
-    return os.environ.get(name, default)
+    """A setting: NAME, or the contents of the file NAME_FILE names (Docker / Secret Manager
+    secrets mounted as files, e.g. OPENAI_API_KEY_FILE=/run/secrets/openai), or the default."""
+    value = os.environ.get(name)
+    if value is None and os.environ.get(name + "_FILE"):
+        try:
+            value = Path(os.environ[name + "_FILE"]).read_text().strip()
+        except OSError:
+            value = None
+    return default if value is None else value
 
 
 def env_float(name):

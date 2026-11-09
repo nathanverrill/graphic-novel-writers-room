@@ -42,6 +42,15 @@ def test_localhost_in_container_is_flagged(monkeypatch):
     assert any("OPENSEARCH_URL" in p for p in health.config_problems())
 
 
+def test_key_from_file(monkeypatch, tmp_path):
+    (tmp_path / "k").write_text("sk-from-file\n")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY_FILE", str(tmp_path / "k"))
+    assert config.env("OPENROUTER_API_KEY") == "sk-from-file"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-env")         # the variable itself wins
+    assert config.env("OPENROUTER_API_KEY") == "sk-env"
+
+
 if __name__ == "__main__":
     import pytest, sys
     sys.exit(pytest.main([__file__, "-q"]))

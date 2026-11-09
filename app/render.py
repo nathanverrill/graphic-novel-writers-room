@@ -37,7 +37,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import artcheck, evalset, keypages, keys, lettering, projects, prompts, thumbnails, usage
+from . import artcheck, config, evalset, keypages, keys, lettering, projects, prompts, thumbnails, usage
 
 MODELS = {"sunburst": "openai/gpt-image-2.5-sunburst"}   # the only drawing model (Gemini dropped 2026-10-17: its pages looked cheap)
 OPENROUTER = "https://openrouter.ai/api/v1"
@@ -150,7 +150,7 @@ def references(slug, tag, spec, ctx):
 # ---- one page --------------------------------------------------------------------------------
 
 def api_key():
-    return os.getenv("OPENROUTER_API_KEY") or keys.get(OPENROUTER)
+    return config.env("OPENROUTER_API_KEY") or keys.get(OPENROUTER)
 
 
 def data_url(path):
