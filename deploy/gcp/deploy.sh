@@ -83,7 +83,8 @@ files.$HOST {
 }
 CADDY
 
-  sudo docker compose -f docker-compose.yml -f deploy/gcp/caddy.yml up -d --build
+  sudo GIT_SHA=\$(git rev-parse --short HEAD) docker compose -f docker-compose.yml -f deploy/gcp/caddy.yml up -d --build
+  # later code releases: deploy/gcp/release.sh <commit> (backs up, checks, rolls back on failure)
 "
 
 echo
