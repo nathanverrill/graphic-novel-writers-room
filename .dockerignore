@@ -1,12 +1,19 @@
-.venv
-.env
-.git
-projects
-logs
-__pycache__
-secrets
-morgue
-temp
-campaigns/*/studio/versions
-campaigns/*/renders
-campaigns/*/*/previous
+# Allow-list: the build gets the code and nothing else. Campaigns, renders, backups,
+# secrets, instances and tool data are mounted at run time, never baked into an image.
+*
+!app/
+!agents/
+!scripts/
+!tests/
+!requirements.txt
+!pricing.json
+!sheets/sheets.py
+!sheets/server.py
+!sheets/steps.txt
+!sheets/steps-place.txt
+!sheets/README.md
+!art/server.py
+!art/art.html
+**/__pycache__
+**/*.pyc
+**/.DS_Store
