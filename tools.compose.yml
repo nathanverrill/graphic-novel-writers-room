@@ -1,0 +1,48 @@
+# The eight sprint tools, locally: docker compose -f tools.compose.yml up -d --build
+# Each on 127.0.0.1:81NN, state as plain files in <tool>/data/ (git-ignored). On Cloud
+# Run they keep state in a bucket instead (BUCKET); see tools/README.md.
+x-tool: &tool
+  restart: unless-stopped
+  env_file: [{path: .env, required: false}]
+  environment: {DATA_DIR: /data, PORT: "8080"}
+services:
+  riff:
+    <<: *tool
+    build: ./riff
+    ports: ["127.0.0.1:8101:8080"]
+    volumes: ["./riff/data:/data"]
+  spine:
+    <<: *tool
+    build: ./spine
+    ports: ["127.0.0.1:8102:8080"]
+    volumes: ["./spine/data:/data"]
+  nemesis:
+    <<: *tool
+    build: ./nemesis
+    ports: ["127.0.0.1:8103:8080"]
+    volumes: ["./nemesis/data:/data"]
+  canon:
+    <<: *tool
+    build: ./canon
+    ports: ["127.0.0.1:8104:8080"]
+    volumes: ["./canon/data:/data"]
+  forge:
+    <<: *tool
+    build: ./forge
+    ports: ["127.0.0.1:8105:8080"]
+    volumes: ["./forge/data:/data"]
+  station:
+    <<: *tool
+    build: ./station
+    ports: ["127.0.0.1:8106:8080"]
+    volumes: ["./station/data:/data"]
+  easel:
+    <<: *tool
+    build: ./easel
+    ports: ["127.0.0.1:8107:8080"]
+    volumes: ["./easel/data:/data"]
+  persona:
+    <<: *tool
+    build: ./persona
+    ports: ["127.0.0.1:8108:8080"]
+    volumes: ["./persona/data:/data"]
