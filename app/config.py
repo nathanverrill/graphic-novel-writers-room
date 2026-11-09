@@ -222,6 +222,7 @@ SETTINGS = [
     ("SHEETS_URL", "", "sheets container, proxied at /sheets", False),
     ("SHEETS_CHARACTERS", "", "sheets/characters folder, if not the default", False),
     ("ART_URL", "", "Art Department container, proxied at /art", False),
+    ("TOOL_URLS", "", "sprint tools' links: name=url,name=url (default: local ports)", False),
     ("GIT_SHA", "", "the commit this image was built from (set at build)", False),
     ("AGENTS_DIR", "", "agents folder, if not ./agents", False),
     ("CAMPAIGNS_DIR", "", "campaigns folder, if not ./campaigns", False),

@@ -7,17 +7,18 @@ Status (2026-11-09, branch `containers-refactor`, not pushed, nothing on the VM)
 | 1 Safe builds | done |
 | 2 Config | done |
 | 3 Secrets | code done (`NAME_FILE`, `SECRETS_PATH`); Secret Manager and key rotation not done |
-| 4 Image deploys | CI pushes to GitHub's registry (ghcr.io) on main; `deploy/gcp/release.sh` written, never run against the VM |
+| 4 Image deploys | CI pushes to GitHub's registry (ghcr.io) on main; `gcp-vm/release.sh` in writers-room-deploy, never run against the VM |
 | 5 Worker | job records persist across restarts; jobs still run in the app process |
 | 6 Tests + CI | done; `test_production` and `test_prompts` were failing before and are marked known |
 | 7 Split files | not started |
 | 8 Shared code | done as one canonical copy + drift test (Cloud Run `--source` needs a copy per tool) |
 | 9 Data apart | data folders settable by env; nothing moved |
 | 10 Logs | not started |
+| No cloud in the app | done 2026-11-09: deploy scripts, VM docs and backups moved to the `writers-room-deploy` repo; sprint tools on S3 (boto3) instead of Google's library; tool links from `TOOL_URLS` |
 
 Written 2026-11-09 from the repo on branch `art-evals`.
 No step here touches the VM until the go-ahead, and each VM step starts with a backup
-(docs/operations-notes.md §6).
+(`gcp-vm/operations-notes.md` §6 in writers-room-deploy).
 
 ## Where things stand
 
@@ -98,7 +99,7 @@ Each step is its own PR, works on its own, and can be reverted alone.
 ### 4. Image deploys instead of file copies
 - GitHub Actions: on push to `main`, build each image, run tests (step 6), push
   `ghcr.io/nathanverrill/graphic-novel-writers-room/app:<sha>`.
-- `deploy/gcp/deploy.sh` sets `APP_TAG=<sha>` in the VM's `.env` and runs `compose pull && up -d`.
+- `gcp-vm/release.sh` (writers-room-deploy) sets `APP_TAG=<sha>` in the VM's `.env` and runs `compose pull && up -d`.
   `scripts/rollback.sh <sha>` does the same with an older tag.
 - Keep the VM's checkout for compose files only, or replace it with a single released
   `compose.yml`.
@@ -139,7 +140,7 @@ Each step is its own PR, works on its own, and can be reverted alone.
   files (`drafts/`, `production/*.md`, `proof.json`) stay files, in their own git repo or a
   volume with nightly backups.
 - `campaigns/` mounted from `${ROOM_DATA:-./campaigns}`, so a code checkout is just code.
-- `scripts/backup.sh` covers the volume + bucket; folder names keep the timestamp-first rule.
+- `backup/backup.sh` (writers-room-deploy) covers the volume + bucket; folder names keep the timestamp-first rule.
 - This is the largest move; do it last, and only with a full backup and a dry run on a copy of
   `prosperity-book`.
 

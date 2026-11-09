@@ -2,6 +2,12 @@
 #    uv pip compile --python-version 3.12 --python-platform linux requirements-dev.in -o requirements-dev.txt
 anyio==4.16.0
     # via httpx
+boto3==1.43.126
+    # via -r requirements-dev.in
+botocore==1.43.126
+    # via
+    #   boto3
+    #   s3transfer
 certifi==2026.10.23
     # via
     #   httpcore
@@ -18,6 +24,10 @@ idna==3.20
     #   httpx
 iniconfig==2.3.1
     # via pytest
+jmespath==1.1.0
+    # via
+    #   boto3
+    #   botocore
 packaging==26.3
     # via pytest
 pluggy==1.7.0
@@ -26,7 +36,15 @@ pygments==2.21.0
     # via pytest
 pytest==9.2.0
     # via -r requirements-dev.in
+python-dateutil==2.9.0.post0
+    # via botocore
 ruff==0.17.4
     # via -r requirements-dev.in
+s3transfer==0.19.3
+    # via boto3
+six==1.17.0
+    # via python-dateutil
 typing-extensions==4.16.0
     # via anyio
+urllib3==2.8.0
+    # via botocore

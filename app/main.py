@@ -114,6 +114,13 @@ def showrunner():
     return FileResponse(STATIC / "showrunner.html")
 
 
+@app.get("/api/tools")
+def tool_urls():
+    """Where the sprint tools are: TOOL_URLS="riff=https://...,easel=https://..." from the
+    deployment; the page falls back to the local ports for any not named."""
+    return dict(p.strip().split("=", 1) for p in env("TOOL_URLS").split(",") if "=" in p)
+
+
 @app.get("/tools")
 def tools():
     """The sprint tools: the eight standalone team apps whose exports feed a campaign's input/."""

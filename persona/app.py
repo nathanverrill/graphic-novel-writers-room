@@ -1,6 +1,6 @@
 # Persona: build one character bot together. The .md files are the character's
 # canon, the voice field tunes how they speak, the face is the avatar. Everything
-# lives in one GCS bucket (bot.json + face + settings.json), so the whole team
+# lives in one bucket (bot.json + face + settings.json), so the whole team
 # edits and talks to the same character. Chat goes through OpenRouter with the
 # shared key, same as Easel.
 import base64
@@ -20,7 +20,7 @@ MAX_FILE = 512 * 1024
 
 app = FastAPI()
 INDEX = (Path(__file__).parent / "index.html").read_text()
-from store import bucket  # noqa: E402 - GCS when BUCKET is set, ./data files when not
+from store import bucket  # noqa: E402 - the bucket when BUCKET is set (any S3 store), ./data files when not
 
 
 def _json(name, default):

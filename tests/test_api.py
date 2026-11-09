@@ -59,3 +59,11 @@ def test_campaign_round_trip(client):
 
 def test_unknown_project_is_404(client):
     assert client.get("/api/projects/no-such-book").status_code == 404
+
+
+def test_tool_links_come_from_env(client, monkeypatch):
+    monkeypatch.delenv("TOOL_URLS", raising=False)
+    assert client.get("/api/tools").json() == {}
+    monkeypatch.setenv("TOOL_URLS", "riff=https://riff.example,easel=https://easel.example")
+    assert client.get("/api/tools").json() == {"riff": "https://riff.example", "easel": "https://easel.example"}
+    assert "a.run.app" not in client.get("/tools").text

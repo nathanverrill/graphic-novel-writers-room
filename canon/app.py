@@ -29,7 +29,7 @@ CHECKS = [
 
 app = FastAPI()
 INDEX = (Path(__file__).parent / "index.html").read_text()
-from store import bucket  # noqa: E402 - GCS when BUCKET is set, ./data files when not
+from store import bucket  # noqa: E402 - the bucket when BUCKET is set (any S3 store), ./data files when not
 
 
 def _json(name, default):

@@ -3,8 +3,9 @@
 #                                           set OPENAI_BASE_URL=http://mock:8765/v1 in .env
 #
 # Images are tagged ${REGISTRY}/<service>:${APP_TAG}. Locally that is writers-room/app:dev,
-# built here. On the VM, APP_TAG is a git commit and the images are pulled, not built
-# (deploy/gcp/deploy.sh). Rollback = the previous tag.
+# built here. A deployment sets REGISTRY and APP_TAG (a git commit) and pulls instead; CI pushes
+# ghcr.io/<repo>/<service>:<commit> on main. How and where the room is deployed is not in this
+# repo: this file is the whole stack, and a deployment adds its own compose file beside it.
 #
 # Saved keys live in SECRETS_PATH (default ./secrets, git-ignored and never in an image).
 # Point it outside the checkout on a server. Any key can also come as a file: set

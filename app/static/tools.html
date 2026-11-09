@@ -29,20 +29,27 @@
     <code>input/</code> folder (Backstage → Files) and run intake.
   </p>
   <div class="tools">
-    <a class="tool" href="https://riff-4rrfcj3y3a-uc.a.run.app" target="_blank" rel="noreferrer"><b>Riff</b><span>the brainstorming room after the writers' room: chat with a campaign's material, accept refinements, compile one canon file, visualize it</span></a>
-    <a class="tool" href="https://easel-4rrfcj3y3a-uc.a.run.app" target="_blank" rel="noreferrer"><b>Easel</b><span>image chat: every prompt drawn by two models at once, iterate by reference, everything kept in a shared gallery</span></a>
-    <a class="tool" href="https://forge-4rrfcj3y3a-uc.a.run.app" target="_blank" rel="noreferrer"><b>Forge</b><span>a character in seven answers — why, incentive, motive, weakness, change, return — on a hero's-journey wheel</span></a>
-    <a class="tool" href="https://spine-4rrfcj3y3a-uc.a.run.app" target="_blank" rel="noreferrer"><b>Spine</b><span>a story on the Seven-Point structure, asked in sprint order — ends first, the choice last — drawn as the wall</span></a>
-    <a class="tool" href="https://station-4rrfcj3y3a-uc.a.run.app" target="_blank" rel="noreferrer"><b>Station</b><span>a hard-SF Antarctic facility under the 80/15/5 rule, drawn as a station map of hub and modules</span></a>
-    <a class="tool" href="https://nemesis-4rrfcj3y3a-uc.a.run.app" target="_blank" rel="noreferrer"><b>Nemesis</b><span>the antagonist and the existential threat — and the convergence: who comes together and what each brings</span></a>
-    <a class="tool" href="https://persona-4rrfcj3y3a-uc.a.run.app" target="_blank" rel="noreferrer"><b>Persona</b><span>one character bot built by everyone: knowledge files, a face, a voice tuned take by take</span></a>
-    <a class="tool" href="https://canon-4rrfcj3y3a-uc.a.run.app" target="_blank" rel="noreferrer"><b>Canon</b><span>story and research files on two shelves, and seven checks a model run marks pass / thin / fail, with receipts</span></a>
+    <a class="tool" data-tool="riff" href="http://localhost:8101" target="_blank" rel="noreferrer"><b>Riff</b><span>the brainstorming room after the writers' room: chat with a campaign's material, accept refinements, compile one canon file, visualize it</span></a>
+    <a class="tool" data-tool="easel" href="http://localhost:8107" target="_blank" rel="noreferrer"><b>Easel</b><span>image chat: every prompt drawn by two models at once, iterate by reference, everything kept in a shared gallery</span></a>
+    <a class="tool" data-tool="forge" href="http://localhost:8105" target="_blank" rel="noreferrer"><b>Forge</b><span>a character in seven answers — why, incentive, motive, weakness, change, return — on a hero's-journey wheel</span></a>
+    <a class="tool" data-tool="spine" href="http://localhost:8102" target="_blank" rel="noreferrer"><b>Spine</b><span>a story on the Seven-Point structure, asked in sprint order — ends first, the choice last — drawn as the wall</span></a>
+    <a class="tool" data-tool="station" href="http://localhost:8106" target="_blank" rel="noreferrer"><b>Station</b><span>a hard-SF Antarctic facility under the 80/15/5 rule, drawn as a station map of hub and modules</span></a>
+    <a class="tool" data-tool="nemesis" href="http://localhost:8103" target="_blank" rel="noreferrer"><b>Nemesis</b><span>the antagonist and the existential threat — and the convergence: who comes together and what each brings</span></a>
+    <a class="tool" data-tool="persona" href="http://localhost:8108" target="_blank" rel="noreferrer"><b>Persona</b><span>one character bot built by everyone: knowledge files, a face, a voice tuned take by take</span></a>
+    <a class="tool" data-tool="canon" href="http://localhost:8104" target="_blank" rel="noreferrer"><b>Canon</b><span>story and research files on two shelves, and seven checks a model run marks pass / thin / fail, with receipts</span></a>
   </div>
   <footer>
-    Each app also runs on its own machine with two pip packages — see <b>The sprint tools</b> in
-    the README. The links above are the shared team instances on Cloud Run.
+    Each app also runs on its own machine — see <b>The sprint tools</b> in the README. The links
+    go to the team's shared instances when the room is set up with them (<code>TOOL_URLS</code>),
+    and to the local ones from <code>tools.compose.yml</code> when it isn't.
   </footer>
 </main>
+<script>
+  fetch("/api/tools").then(r => r.json()).then(urls => {
+    for (const a of document.querySelectorAll("a.tool[data-tool]"))
+      if (urls[a.dataset.tool]) a.href = urls[a.dataset.tool];
+  }).catch(() => {});
+</script>
 <script src="/static/nav.js" defer></script>
 </body>
 </html>

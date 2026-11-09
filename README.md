@@ -556,49 +556,24 @@ docker compose -f docker-compose.yml -f override.yml up -d --no-deps app
 Another independent instance of the whole room — its own campaigns, agents and index — is
 `scripts/instance.sh <name> <port>` (see `docker-compose.instance.yml`).
 
-## On a GCP VM
+## Deploying it
 
-`deploy/gcp/deploy.sh` stands the room up on one Compute Engine VM (project
-`voltaic-quest-502915-u7`, `us-central1-a`, `e2-standard-2`, Debian 12): a static IP, a
-`<ip>.sslip.io` host name, firewall rules for 80 and 443 only, Docker, and the repo cloned.
-It is idempotent: rerunning reuses the IP, firewall and VM, and redeploys the app.
+This repo has no cloud code and no cloud settings. It builds images (CI pushes them to
+`ghcr.io/<repo>/<service>:<commit>` on `main`), and `docker-compose.yml` is the whole stack. A
+deployment adds its own compose file beside it and sets what it needs through env: where the
+images come from (`REGISTRY`, `APP_TAG`), where the data and keys live (`CAMPAIGNS_DIR`,
+`SECRETS_PATH`, `ROOM_UID`), the sprint tools' links (`TOOL_URLS`), and so on — every setting is
+listed in `app/config.py` and shown, keys masked, at `/healthz`.
 
-```mermaid
-flowchart LR
-  U[Browser] -->|HTTPS| C[Caddy]
-  C -->|Basic Auth, or Keycloak<br/>via oauth2-proxy| APP[app :8000<br/>room, Studio, Easy]
-  C --> FB[File Browser<br/>files. host]
-  APP --> CAMP[(campaigns/<br/>bind-mounted)]
-  FB --> CAMP
-  APP -->|OpenRouter| M[Luna, Llama,<br/>Opus, Sunburst]
-```
-
-- **`deploy/gcp/caddy.yml`** puts Caddy in front of the app with HTTPS and a Basic Auth
-  popup, runs the writing containers as the VM user (so everything the room makes can be edited
-  over SSH), and adds **File Browser** at `files.<host>`: `campaigns/` and `agents/` in the
-  browser, behind the same door, with no terminal and no reach into `secrets/`.
-- **`deploy/gcp/keycloak.yml`** swaps Basic Auth for **Keycloak** sign-in, one login per person:
-  Keycloak, its Postgres and oauth2-proxy, with `Caddyfile.sso` copied to `deploy/gcp/Caddyfile`.
-  `.env` carries `ROOM_HOST` and the four secrets it names; people are added at `auth.<host>/admin`.
-- **Saved versions and renders stay out of the image**: `campaigns/` is mounted, and copying
-  it into the build filled the VM's disk.
-- **Pages and scripts are revalidated on every load** (`Cache-Control: no-cache` on HTML, JS
-  and CSS), so a deploy shows without a hard refresh.
-
-To redeploy after a push, pull on the VM and rebuild the app:
-
-```sh
-gcloud compute ssh writers-room --zone us-central1-a --project voltaic-quest-502915-u7 --command \
-  'cd /home/nathan/writers-room && sudo -u nathan git pull -q --ff-only && \
-   sudo docker compose -f docker-compose.yml -f deploy/gcp/caddy.yml up -d --build app'
-```
+How the room runs on a particular cloud lives in a separate repo, `writers-room-deploy`: the
+GCP VM (HTTPS, sign-in, releases with backup and rollback, operations notes), the sprint tools
+on Cloud Run, and backups.
 
 ## The sprint tools
 
 Eight standalone web apps grew out of the Avalanche hackathon (September 2026). Each is one
 folder holding one small FastAPI file, one HTML page and a Dockerfile — no code shared with the
-room — deployed to Cloud Run (project `evoke-prosperity`, `us-central1`), with all state in one
-GCS bucket per instance. Each app has an **API key** button: the OpenRouter key is pasted once
+room — each deployed on its own, with all state in one bucket per instance. Each app has an **API key** button: the OpenRouter key is pasted once
 and stored in the bucket, and everyone on the link shares it. Their output feeds the room by
 dropping files into a campaign's `input/` (see `campaigns/avengers/input/` for exports).
 
@@ -635,36 +610,18 @@ The AI features (drawing, chat, ideas, the canon check) still call OpenRouter ov
 internet with the key you paste into the app's own API key button — that part has no local mode.
 
 Storage is the only thing that changes between modes, and it is isolated in each app's
-`store.py`: five operations (read text/bytes, write with metadata, exists, list by prefix).
-`BUCKET` unset → local files; `BUCKET` set → that GCS bucket.
-
-### On Cloud Run (how the hackathon runs)
-
-Deploy or update an app (same command per team with `-2` / `-3` suffixes on name and bucket;
-`google-cloud-storage` is already in the Dockerfile):
+`store.py` (edit `tools/store.py`; `scripts/sync_tools.sh` copies it): read text/bytes, write
+with metadata, exists, delete, list by prefix. `BUCKET` unset → local files; `BUCKET` set →
+that bucket through the S3 API (boto3), on any S3-compatible store: set `S3_ENDPOINT` (unset =
+AWS), `S3_REGION`, and the standard `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. To try it
+locally against the room's own SeaweedFS:
 
 ```sh
-gcloud run deploy <name> --source <folder> --project evoke-prosperity --region us-central1 \
-  --allow-unauthenticated --memory 512Mi --max-instances 2 \
-  --set-env-vars BUCKET=evoke-prosperity-<name>
+BUCKET=tools S3_ENDPOINT=http://localhost:8333 AWS_ACCESS_KEY_ID=writers-room \
+  AWS_SECRET_ACCESS_KEY=<S3_SECRET_KEY> .venv/bin/uvicorn app:app --port 8080
 ```
 
-The service account needs read/write on the bucket, and each instance's whole state — gallery,
-rosters, versions, the shared key — is that one bucket, so backing an app up is copying the
-bucket. `backups/` holds timestamped pulls of every app bucket and is git-ignored on purpose:
-the snapshots include each app's `settings.json`, which carries the pasted API key. You can also
-run locally *against* the live bucket (`gcloud auth application-default login`, then
-`pip install google-cloud-storage` and `BUCKET=evoke-prosperity-<name> uvicorn app:app`).
-
-### On S3, directionally
-
-Not built, but the shape is set: `store.py`'s five operations map one-to-one onto boto3 —
-`get_object` / `put_object` (metadata rides in `Metadata=`) / `head_object` /
-`list_objects_v2(Prefix=...)` — so an S3 backend is a third ~40-line class in `store.py`
-selected by an `S3_BUCKET` + `S3_ENDPOINT` pair, credentials from the usual AWS env vars.
-`endpoint_url` makes the same class work against MinIO or SeaweedFS — the room's own compose
-stack already publishes SeaweedFS's S3 API on `127.0.0.1:8333`, so a fully self-hosted setup
-would point the apps there.
+All eight at once, each on its own port (8101–8108): `docker compose -f tools.compose.yml up -d --build`.
 
 ## Layout sketch
 

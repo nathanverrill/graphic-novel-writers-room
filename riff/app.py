@@ -14,13 +14,14 @@ from pathlib import Path
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 
-from store import bucket  # GCS when BUCKET is set, ./data files when not
+from store import bucket  # the bucket when BUCKET is set (any S3 store), ./data files when not
 
 OPENROUTER = "https://openrouter.ai/api/v1"
 CHAT_MODEL = os.getenv("CHAT_MODEL", "openai/gpt-5.6-luna")
 IMAGE_MODEL = os.getenv("IMAGE_MODEL", "openai/gpt-image-2.5-sunburst")   # what Easel draws with
-EASEL_BUCKET = {"avalanche": "evoke-prosperity-easel", "avalanche-2": "evoke-prosperity-easel-2",
-                "avengers": "evoke-prosperity-easel-3"}
+# each campaign's Easel bucket, for the courtesy copy: EASEL_BUCKETS="camp=bucket,camp=bucket",
+# set by the deployment; unset, no copy is made
+EASEL_BUCKET = dict(p.split("=", 1) for p in os.getenv("EASEL_BUCKETS", "").split(",") if "=" in p)
 CAMPS = {"avalanche": "Avalanche", "avalanche-2": "Avalanche 2", "avengers": "Avengers",
          "prosperity": "Prosperity", "worldbuilding": "Worldbuilding"}
 TEXT_EXT = (".md", ".txt")
@@ -127,9 +128,6 @@ def del_file(camp: str, name: str):
     blob = bucket().blob(f"{camp}/files/{name_ok(name)}")
     try:
         blob.delete()
-    except AttributeError:      # local mode: remove the file directly
-        blob._p.unlink(missing_ok=True)
-        blob._m.unlink(missing_ok=True)
     except Exception:
         pass
     return {"ok": True}
@@ -526,12 +524,11 @@ def visualize(camp: str, d: dict = Body(...)):
 def _mirror_to_easel(camp, png, prompt):
     """A courtesy copy into the campaign's Easel gallery - same image, same prompt - so the
     team can see and iterate there. Never fails the visualization."""
-    if not os.getenv("BUCKET"):
+    if not os.getenv("BUCKET") or camp not in EASEL_BUCKET:
         return
     try:
         import uuid
-        from google.cloud import storage
-        blob = storage.Client().bucket(EASEL_BUCKET[camp]).blob(
+        blob = bucket(EASEL_BUCKET[camp]).blob(
             f"img/{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}.png")
         blob.metadata = {"model": IMAGE_MODEL, "prompt": prompt[:800]}
         blob.upload_from_string(png, content_type="image/png")

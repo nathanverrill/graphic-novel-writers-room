@@ -20,8 +20,16 @@ jobs:
         run: |
           pip install --require-hashes -r requirements.txt
           pip install -r requirements-dev.txt
-      - run: ruff check app tests scripts sheets art
+      - run: ruff check app tests scripts sheets art tools
+      - name: a disposable S3 store for the sprint tools' storage test
+        run: |
+          echo '{"identities":[{"name":"t","credentials":[{"accessKey":"tkey","secretKey":"tsecret"}],"actions":["Admin","Read","Write","List"]}]}' > /tmp/s3.json
+          docker run -d -p 127.0.0.1:18333:8333 -v /tmp/s3.json:/s3.json:ro chrislusf/seaweedfs:4.47 \
+            mini -dir=/data -s3.config=/s3.json -bucket=tools-test
+          for i in $(seq 1 30); do nc -z 127.0.0.1 18333 && break; sleep 1; done; sleep 3
       - run: python -m pytest tests -q
+        env:
+          TOOLS_S3_TEST_ENDPOINT: http://127.0.0.1:18333
 
   images:
     needs: test

@@ -261,9 +261,6 @@ station/data/
 nemesis/data/
 canon/data/
 
-# generated per-VM by deploy/gcp/deploy.sh (hostname + password hash)
-deploy/gcp/Caddyfile
-deploy/gcp/filebrowser/
 
 # generated output, large and remade by the room: never committed (tracked files stay tracked)
 # copies kept before each redraw or lettering, and the call logs of each run (app/studio.py)
