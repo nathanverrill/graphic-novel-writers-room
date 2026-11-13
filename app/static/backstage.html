@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backstage</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.4rem; margin: .5rem 0 .2rem; }
+  h2 { font-size: 1rem; margin: 1.5rem 0 .6rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; line-height: 1.5; }
+  .desks { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .7rem; }
+  .desks a { display: block; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+    padding: .7rem .8rem; color: inherit; text-decoration: none; }
+  .desks a:hover { border-color: var(--accent); }
+  .desks b { display: block; margin-bottom: .15rem; }
+  .desks span { color: var(--muted); font-size: .82rem; line-height: 1.4; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; font-size: .9rem; margin: 0; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; overflow-wrap: anywhere; }
+  code { font-size: .85em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Backstage</h1>
+  <p class="lead">The room's own desks, logs and checks, for when you want to see how the book is made.
+    The Overview and the Comic tab are the everyday way to work.</p>
+  <h2>The desks</h2>
+  <div class="desks" id="desks"></div>
+  <h2>Where it stands</h2>
+  <dl class="facts" id="facts"><dt>…</dt><dd></dd></dl>
+</main>
+<script>
+const W = window.WORLD;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const q = `?p=${encodeURIComponent(W)}`;
+const DESKS = [
+  ["/preproduction", "Pre-production", "Intake's desk: your material, the three files, the open items and their answers."],
+  ["/production", "Production", "The room's phases, one button, the log, the finished files."],
+  ["/letter", "Lettering", "Balloons, captions and sound effects over the drawn pages."],
+  ["/renders", "Renders", "Every drawn page, model by model, with its art check."],
+  ["/voices", "Voices", "Talk with a character and tune how they speak."],
+  ["/evals", "Check the checker", "Mark the art check's calls right or wrong."],
+  ["/room", "The whole room", "Every agent, file and round, with each model call."],
+];
+document.getElementById("desks").innerHTML = DESKS.map(([u, t, d]) =>
+  `<a href="${u}${q}"><b>${t}</b><span>${d}</span></a>`).join("");
+
+const money = (n) => `$${(n || 0).toFixed(2)}`;
+Promise.all([fetch(`/api/worlds/${encodeURIComponent(W)}/status`).then((r) => r.json()),
+             fetch(`/api/projects/${encodeURIComponent(W)}/ai`).then((r) => r.json())]).then(([s, ai]) => {
+  const p = s.pages || {};
+  const rows = [
+    ["Phase", esc(s.phase)], ["Next", esc((s.next || []).join(", ") || "—")],
+    ["Pages", p.total ? `${p.total} laid out · ${p.drawn} drawn · ${p.lettered} lettered · ${p.approved} approved${p.flagged ? ` · ${p.flagged} flagged` : ""}` : "none laid out yet"],
+    ["Spent", `${money(s.spent.total)}: writing ${money(s.spent.writing)}, drawing ${money(s.spent.drawing)}, other ${money(s.spent.other)}`],
+    ["Endpoint", `<code>${esc(ai.endpoint)}</code>`],
+    ["Models", Object.entries(ai.models || {}).map(([t, m]) => `${t} <code>${esc(m)}</code>`).join(" · ")],
+    ["Files", `<code>data/worlds/${esc(W)}/</code>`],
+  ];
+  document.getElementById("facts").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+}).catch(() => {});
+</script>
+<script src="/static/nav.js" defer></script>
+</body>
+</html>

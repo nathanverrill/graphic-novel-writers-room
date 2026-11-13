@@ -76,7 +76,7 @@
 </main>
 
 <script>
-const SLUG = new URLSearchParams(location.search).get("p");
+const SLUG = window.WORLD || new URLSearchParams(location.search).get("p");
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const PRESETS = [
@@ -175,7 +175,7 @@ $("load-models").onclick = async () => {
   } catch (e) { say("model-msg", e.message, true); }
 };
 
-if (!SLUG) document.querySelector("main").innerHTML = "<p>Open this from a book: <code>/ai?p=&lt;book&gt;</code>.</p>";
+if (!SLUG) document.querySelector("main").innerHTML = "<p>Open this from a world: <code>/worlds/&lt;world&gt;/ai</code>.</p>";
 else api("").then(show).catch((e) => say("key-msg", e.message, true));
 </script>
 <script src="/static/nav.js" defer></script>

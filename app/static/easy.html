@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6f3ee">
-<title>Easy Desk · Writers' Room</title>
+<title>Overview</title>
 <link rel="stylesheet" href="/static/style.css">
 <style>
   /* The easy desk: one campaign, where it stands, and the few things worth doing next.
@@ -95,11 +95,11 @@
 <body>
 <main>
   <div class="top">
-    <h1><a href="/">Writers' Room</a> <span>· easy desk</span></h1>
-    <label>Book <select id="book"><option value="">Choose a book…</option></select></label>
+    <h1>Overview</h1>
+    <label hidden>World <select id="book"><option value="">Choose a world…</option></select></label>
   </div>
 
-  <section class="where" id="where"><p class="muted">Choose a book to see where it stands.</p></section>
+  <section class="where" id="where"><p class="muted">Choose a world to see where it stands.</p></section>
 
   <section id="todo-wrap" hidden>
     <h2>What would you like to do?</h2>
@@ -191,7 +191,7 @@
     const { projects } = await api("/api/projects");
     const sel = $("#book");
     for (const p of projects) sel.insertAdjacentHTML("beforeend", `<option value="${esc(p)}">${esc(p)}</option>`);
-    const want = new URLSearchParams(location.search).get("p") || localStorage.getItem("wr.campaign") || "";
+    const want = window.WORLD || new URLSearchParams(location.search).get("p") || localStorage.getItem("wr.campaign") || "";
     if (projects.includes(want)) { sel.value = want; choose(want); }
     sel.onchange = () => choose(sel.value);
   }
@@ -210,7 +210,7 @@
   /* ---- where it stands ---------------------------------------------------------------------- */
   async function refresh(full) {
     clearTimeout(S.timer);
-    if (!S.slug) { $("#where").innerHTML = `<p class="muted">Choose a book to see where it stands.</p>`; hideAll(); return; }
+    if (!S.slug) { $("#where").innerHTML = `<p class="muted">Choose a world to see where it stands.</p>`; hideAll(); return; }
     try {
       S.st = await api(`/api/easy/${enc(S.slug)}`);
     } catch (e) {
@@ -549,5 +549,6 @@
   loadCampaigns().catch((e) => { $("#where").innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; });
 })();
 </script>
+<script src="/static/nav.js" defer></script>
 </body>
 </html>

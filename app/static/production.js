@@ -90,12 +90,18 @@ function renderMade() {
     + (pages ? `<div class="row"><span><a href="#" data-file="pages">pages</a></span><span>${pages}</span></div>` : "")
     || `<div class="hint">Nothing yet. Begin, and it shows here as it is written.</div>`;
   const rounds = (project.versions || []).filter((v) => v.usage?.total);
-  const total = rounds.reduce((t, v) => t + (v.usage.total.cost_usd || 0), 0);
   const calls = rounds.reduce((t, v) => t + (v.usage.total.calls || 0), 0);
   $("#spend-card").hidden = !rounds.length;
-  $("#spend").innerHTML = `<div class="row"><span>rounds</span><span>${rounds.length}</span></div>` +
+  const usd = (n) => `$${(n || 0).toFixed(2)}`;
+  const rows = (spent) => `<div class="row"><span>rounds</span><span>${rounds.length}</span></div>` +
     `<div class="row"><span>model calls</span><span>${calls}</span></div>` +
-    `<div class="row"><span>cost</span><span>$${total.toFixed(2)}</span></div>`;
+    (spent ? `<div class="row"><span>writing</span><span>${usd(spent.writing)}</span></div>` +
+             `<div class="row"><span>drawing</span><span>${usd(spent.drawing)}</span></div>` +
+             `<div class="row"><span>the world, in all</span><span>${usd(spent.total)}</span></div>` : "");
+  $("#spend").innerHTML = rows(null);
+  // the cost is the world's, from its one status: the same figure on every screen (app/worlds.py)
+  fetch(`/api/worlds/${encodeURIComponent(state.slug)}/status`).then((r) => (r.ok ? r.json() : null))
+    .then((s) => { if (s) $("#spend").innerHTML = rows(s.spent); }).catch(() => {});
 }
 
 /* ---- the actions, by where the book is ------------------------------------ */

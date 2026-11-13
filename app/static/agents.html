@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.4rem; margin: .5rem 0 .2rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; line-height: 1.5; }
+  .filters { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: 1rem; }
+  .filters button { font: inherit; font-size: .82rem; border-radius: 99px; padding: .15rem .6rem; }
+  .filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; }
+  .ag { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: .8rem .9rem; }
+  .ag h2 { font-size: 1rem; margin: 0 0 .25rem; }
+  .ag p { margin: .3rem 0; font-size: .86rem; line-height: 1.45; }
+  .meta { color: var(--muted); font-size: .78rem; }
+  .tag { display: inline-block; font-size: .72rem; padding: 0 .4rem; border: 1px solid var(--line); border-radius: 99px; margin-right: .2rem; }
+  code { font-size: .8em; overflow-wrap: anywhere; }
+  details { margin-top: .4rem; font-size: .82rem; }
+  details li { margin: .1rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Agents</h1>
+  <p class="lead">The pool. Each agent is one file, <code>agents/&lt;name&gt;.md</code>; a tool's team
+    (<code>teams/&lt;tool&gt;.json</code>) says which agents it uses and the skills each is given.
+    Models are set per agent, or come from each world's tier defaults.</p>
+  <div class="filters" id="filters"></div>
+  <div class="grid" id="grid"><p class="meta">Loading…</p></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let roles = [], phases = [], tag = "";
+
+function phaseOf(id) {
+  return phases.filter((p) => (p.agents || []).includes(id) || (id.startsWith("writer_") && (p.agents || []).includes("writer")))
+    .map((p) => p.title).join(", ");
+}
+
+function show() {
+  const tags = [...new Set(roles.flatMap((r) => r.tags || []))].sort();
+  $("filters").innerHTML = [["", "All"], ...tags.map((t) => [t, t])].map(([t, n]) =>
+    `<button data-tag="${esc(t)}" aria-pressed="${t === tag}">${esc(n)}</button>`).join("");
+  $("filters").querySelectorAll("button").forEach((b) => b.onclick = () => { tag = b.dataset.tag; show(); });
+  $("grid").innerHTML = roles.filter((r) => !tag || (r.tags || []).includes(tag)).map((r) => {
+    const model = r.config_error ? `<span class="meta">${esc(r.config_error)}</span>`
+      : r.config?.model ? `<code>${esc(r.config.model)}</code>` : `the world's ${esc(r.config?.tier || "thoughtful")} model`;
+    return `<div class="ag">
+      <h2>${esc(r.title)}</h2>
+      <div>${(r.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+      <p>${esc(r.mission)}</p>
+      <div class="meta">Model: ${model}</div>
+      <div class="meta">Comic: ${esc(phaseOf(r.id) || "not in a phase")}</div>
+      <div class="meta">Writes: ${esc((r.outputs || []).join(", ") || "—")}</div>
+      <details><summary>What it is given (${r.assets.guides.length})</summary>
+        <ol>${r.assets.guides.map((g) => `<li><a href="/api/agents/${esc(r.id)}/guides/${g.split("/").map(encodeURIComponent).join("/")}" target="_blank">${esc(g)}</a></li>`).join("")}</ol></details>
+    </div>`;
+  }).join("");
+}
+
+fetch("/api/agents").then((r) => r.json()).then((d) => { roles = d.roles; phases = d.phases || []; show(); })
+  .catch((e) => { $("grid").innerHTML = `<p class="meta">${esc(e.message)}</p>`; });
+</script>
+<script src="/static/nav.js" defer></script>
+</body>
+</html>

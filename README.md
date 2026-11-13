@@ -219,30 +219,32 @@ the packets. **Page 1 first** stops at a proof of page 1 instead. From the comma
 **Packets** tab has every page to copy, and the whole set as a zip; the **Lettering** tab takes
 the art back, page by page, runs the Letterer, and downloads each lettered page as a PNG.
 
-**`/` is the front door**: doors to the **Studio** (`/studio`), pre-production, production,
-the room, the **Easy desk** (`/easy`), the one-button phone screen (`/quick`), Voices, the Art
-Department (`/art`), Renders and Sheets (the LoRA sheet builder, its own container reached as
-`/sheets`).
+**One way in, one nav** (docs/plans/world-builder.md, "Navigation"). Every page has the same bar:
+**World Builder**, the world you're in, **Agents** and **Tools**; inside a world, its tabs and
+where it stands — phase, pages drawn and approved, and what it has cost — all from one call,
+`GET /api/worlds/<w>/status` (app/worlds.py). A missing or refused key shows a banner with
+**Set key**.
 
-**`/studio` is the simplest way in**, and where a book's pages are worked on now: see **The
-Studio** below. **`/easy`** is one book, where it stands (still being written, ready to draw,
-or drawn), and only what fits: draw the book, fix one page, check the flagged pages, change a
-character's look and redraw just their pages, edit a page's words, download. Every spend asks
-twice. **`/showrunner`** is a reading room for a showrunner who only drops notes: turn the
-spreads, note them, run again.
+| URL | Screen |
+|---|---|
+| `/` | **Worlds**: a card per world, and **New world** |
+| `/worlds/<w>` | **Overview**: where the book stands and only what fits next — draw it, fix a page, check the flagged pages, change a character's look, edit a page's words, download. Every spend asks twice |
+| `/worlds/<w>/bible` | **Bible**: each character with its lock, places, props, and the whole files |
+| `/worlds/<w>/comic` | **Comic**: the Studio — create, run, pages, versions (see **The Studio** below) |
+| `/worlds/<w>/backstage` | **Backstage**: pre-production, production, lettering, renders, voices, the art check's evals, the whole room; the models and the spend split |
+| `/worlds/<w>/ai` | **AI Config** |
+| `/agents` | **Agents**: the pool, by tag, with each one's model and what it is given |
+| `/tools` | the sprint tools |
 
-**`/quick` is one button.** It runs the phase the Prosperity book is in — **Start intake**,
-then **Run audition**, and so on: a line for each agent in that phase with the one at work
-spinning, and under it the gate — the question, and **Approve** or **Pick Writer A / Pick
-Writer B**. After execution it shows the lettered pages. Built for a phone, nothing to set.
+The old front doors lead here: `/studio`, `/easy`, `/quick`, `/showrunner` and `/ai` redirect to
+the matching screen.
 
 **`/room` is everything else** — every writer, every file, every round — and the rest of this
-document is about that screen. The two link to each other: the footer on `/`, the title on
-`/room`.
+document is about that screen. It is under Backstage.
 
 ## The Studio
 
-`/studio` puts every book on one shelf and opens one book at a time in four modes, with the
+The Comic tab (`/worlds/<w>/comic`) opens one book at a time in four modes, with the
 room's machinery out of sight (`app/studio/`, state under `data/worlds/<slug>/studio/`):
 
 | Mode | What it does |
@@ -263,7 +265,7 @@ flowchart LR
   X -->|chat or note: redraw| A
 ```
 
-**The page editor.** A page opens at its own address (`/studio?b=<slug>&m=pages&p=N`). It
+**The page editor.** A page opens at its own address (`/worlds/<w>/comic?m=pages&p=N`). It
 shows the page, its words as plain fields, and a chat that sees the page:
 
 - **Words.** Edit a balloon or caption, or strike it to remove it, and **Update page**: the

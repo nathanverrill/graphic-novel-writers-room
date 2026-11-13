@@ -1,6 +1,6 @@
 """The shelf: every book, where it stands, what it cost."""
 import re
-from .. import magic, projects, render, room, usage
+from .. import magic, projects, render, room
 from . import core
 
 # ---- the shelf -------------------------------------------------------------------------------
@@ -38,16 +38,8 @@ def mode(slug):
     return "create"
 
 
-def _spent_by_project():
-    out = {}
-    for r in usage.read_ledger():
-        if isinstance(r.get("cost_usd"), (int, float)):
-            out[r["project"]] = out.get(r["project"], 0) + r["cost_usd"]
-    return out
-
-
 def books():
-    spent = _spent_by_project()
+    from .. import worlds
     out = []
     for slug in projects.list_projects():
         let, art = render.folder(slug, core.TAG, "lettered"), render.folder(slug, core.TAG, "art")
@@ -58,7 +50,7 @@ def books():
         out.append({"slug": slug, "title": title(slug), "mode": mode(slug),
                     "drawn": len(drawn), "pages": len(render.book(slug)),
                     "cover": cover and f"/api/studio/{slug}/page/{cover.name}?kind={cover.parent.name}",
-                    "spent": round(spent.get(slug, 0), 2),
+                    "spent": worlds.spent(slug)["total"],     # the world's one figure (app/worlds.py)
                     "updated": max((p.stat().st_mtime for p in d.glob("*/*") if p.is_file()), default=0)})
     return sorted(out, key=lambda b: -b["updated"])
 

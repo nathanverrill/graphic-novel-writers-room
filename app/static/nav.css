@@ -1,0 +1,26 @@
+/* The one navigation bar (nav.js). Its own colours, so it looks the same on every page,
+   whatever that page's own stylesheet does. Light only, like the pages under it. */
+.wr-nav, .wr-tabs, .wr-banner {
+  --wr-ink: #1d1b18; --wr-bg: #fffdf9; --wr-line: #e2dcd2; --wr-muted: #7a7266; --wr-accent: #c2410c;
+  --wr-warn-bg: #fff4e5; --wr-warn-ink: #7a4b00; --wr-warn-line: #f0c27a;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-sizing: border-box;
+}
+.wr-nav { display: flex; align-items: center; gap: .4rem 1rem; flex-wrap: wrap; padding: .5rem 1rem;
+  background: var(--wr-ink); color: var(--wr-bg); }
+.wr-nav a { color: inherit; text-decoration: none; padding: .2rem .5rem; border-radius: 4px; }
+.wr-nav a:hover { background: color-mix(in srgb, var(--wr-bg) 14%, transparent); }
+.wr-nav a[aria-current] { box-shadow: inset 0 -2px var(--wr-accent); font-weight: 600; }
+.wr-brand { font-weight: 700; letter-spacing: .02em; }
+.wr-world { font: inherit; color: var(--wr-ink); background: var(--wr-bg); border: 0; border-radius: 4px;
+  padding: .2rem .4rem; max-width: 14rem; }
+.wr-side { margin-left: auto; display: flex; align-items: center; gap: .6rem; }
+.wr-tabs { display: flex; align-items: center; gap: .25rem 1rem; flex-wrap: wrap; padding: .35rem 1rem;
+  background: var(--wr-bg); color: var(--wr-ink); border-bottom: 1px solid var(--wr-line); }
+.wr-tabs a { color: inherit; text-decoration: none; padding: .25rem .1rem; }
+.wr-tabs a[aria-current] { box-shadow: inset 0 -2px var(--wr-accent); font-weight: 600; }
+.wr-status { margin-left: auto; color: var(--wr-muted); font-size: .8rem; }
+.wr-status b { color: var(--wr-ink); font-weight: 600; }
+.wr-banner { background: var(--wr-warn-bg); color: var(--wr-warn-ink); border-bottom: 1px solid var(--wr-warn-line);
+  padding: .45rem 1rem; font-size: .85rem; }
+.wr-banner a { color: inherit; font-weight: 600; margin-left: .5rem; }
+@media (max-width: 40rem) { .wr-side, .wr-status { margin-left: 0; } }

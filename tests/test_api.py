@@ -38,7 +38,7 @@ def test_healthz(client):
 
 
 def test_pages_load(client):
-    for path in ("/", "/studio", "/letter"):
+    for path in ("/", "/agents", "/tools", "/letter", "/worlds/example", "/worlds/example/bible", "/worlds/example/comic", "/worlds/example/backstage", "/worlds/example/ai"):
         assert client.get(path).status_code == 200, path
 
 
@@ -67,3 +67,17 @@ def test_tool_links_come_from_env(client, monkeypatch):
     monkeypatch.setenv("TOOL_URLS", "riff=https://riff.example,easel=https://easel.example")
     assert client.get("/api/tools").json() == {"riff": "https://riff.example", "easel": "https://easel.example"}
     assert "a.run.app" not in client.get("/tools").text
+
+
+def test_one_status_and_the_old_doors(client):
+    s = client.get("/api/worlds/example/status").json()
+    assert s["slug"] == "example" and s["key"] == "missing" and set(s["spent"]) == {"total", "writing", "drawing", "other"}
+    assert client.get("/api/worlds/nope/status").status_code == 404
+    assert client.get("/worlds/nope").status_code == 404
+    page = client.get("/worlds/example/comic").text
+    assert 'window.WORLD = "example"' in page
+    for old, new in (("/studio?b=example", "/worlds/example/comic"), ("/easy?p=example", "/worlds/example"),
+                     ("/ai?p=example", "/worlds/example/ai"), ("/quick", "/worlds/"), ("/studio", "/")):
+        r = client.get(old, follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"].startswith(new), (old, r.headers.get("location"))
+    assert [w["slug"] for w in client.get("/api/worlds").json()["worlds"]].count("example") == 1

@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from .. import lettering, prompts, render
-from .common import STATIC, not_found
+from .common import not_found
 from .lettering import _lettering, _proof_changed
 
 router = APIRouter()
@@ -197,10 +197,6 @@ def composite_pdf(slug: str, first: int = 1, last: int = 999):
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})
 
 
-@router.get("/studio")
-def studio_page():
-    """The studio: the shelf of books; open one in the mode it is at - create, run, pages, versions."""
-    return FileResponse(STATIC / "studio.html")
 
 
 class StudioSay(BaseModel):

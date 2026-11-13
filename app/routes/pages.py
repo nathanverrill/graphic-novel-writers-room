@@ -13,25 +13,10 @@ from .common import STATIC
 router = APIRouter()
 
 
-@router.get("/")
-def landing():
-    """The doors: pre-production, production, voices, sheets."""
-    return FileResponse(STATIC / "landing.html")
 
 
-@router.get("/quick")
-def home():
-    """One button, on a phone: start the book, watch it, see the lettered pages."""
-    return FileResponse(STATIC / "home.html")
 
 
-@router.get("/showrunner")
-def showrunner():
-    """The simplest desk: jot notes, run the whole book again, see the lettered pages.
-
-    For a showrunner who never takes a gate - magic takes them all (?p= picks the
-    campaign; without it, the first one)."""
-    return FileResponse(STATIC / "showrunner.html")
 
 
 @router.get("/api/tools")
@@ -140,10 +125,6 @@ def production():
     return FileResponse(STATIC / "production.html")
 
 
-@router.get("/ai")
-def ai_page():
-    """A world's AI Config: endpoint, key, balance, default models (?p= picks the world)."""
-    return FileResponse(STATIC / "ai.html")
 
 
 @router.get("/room")

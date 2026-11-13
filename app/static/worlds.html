@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worlds</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.4rem; margin: .5rem 0 .2rem; }
+  .lead { color: var(--muted); margin: 0 0 1.2rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; }
+  .card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: inherit; text-decoration: none; overflow: hidden; }
+  .card:hover { border-color: var(--accent); }
+  .cover { aspect-ratio: 3 / 2; background: var(--bg); display: grid; place-items: center; overflow: hidden;
+    border-bottom: 1px solid var(--line); }
+  .cover img { width: 100%; height: 100%; object-fit: cover; }
+  .cover b { font-size: 1.1rem; padding: 1rem; text-align: center; }
+  .body { padding: .7rem .8rem .8rem; display: grid; gap: .25rem; }
+  .name { font-weight: 700; }
+  .meta { color: var(--muted); font-size: .82rem; }
+  .chip { justify-self: start; display: inline-block; font-size: .72rem; padding: .05rem .45rem; border-radius: 99px; border: 1px solid var(--line); }
+  .chip.bad { border-color: #e0a19b; color: #b3261e; }
+  .chip.run { border-color: var(--accent); color: var(--accent); }
+  form.new { padding: .9rem; display: grid; gap: .5rem; align-content: start; }
+  form.new input, form.new textarea { font: inherit; padding: .4rem .5rem; width: 100%; box-sizing: border-box; }
+  .msg { font-size: .82rem; color: #b3261e; min-height: 1em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Worlds</h1>
+  <p class="lead">Each world holds one story: its people, places and plot. Its comic, and any other
+    output, is made from it.</p>
+  <div class="grid" id="grid"><p class="meta">Loading…</p></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const money = (n) => `$${(n || 0).toFixed(2)}`;
+
+function card(w) {
+  if (w.error) return `<div class="card"><div class="body"><span class="name">${esc(w.name)}</span>
+    <span class="meta">couldn't read this world: ${esc(w.error)}</span></div></div>`;
+  const p = w.pages || {};
+  const key = w.key === "ok" ? "" : `<span class="chip bad">${w.key === "missing" ? "no API key" : "key not working"}</span>`;
+  return `<a class="card" href="/worlds/${encodeURIComponent(w.slug)}">
+    <div class="cover">${w.cover ? `<img src="${esc(w.cover)}" alt="" loading="lazy">` : `<b>${esc(w.name)}</b>`}</div>
+    <div class="body">
+      <span class="name">${esc(w.name)}</span>
+      <span class="meta">${w.running ? `<span class="chip run">working</span> ` : ""}${esc(w.phase || "")}</span>
+      <span class="meta">${p.total ? `${p.drawn}/${p.total} drawn · ${p.approved} approved · ` : ""}${money(w.spent?.total)} spent</span>
+      ${key}
+    </div></a>`;
+}
+
+const NEW = `<form class="card new" id="new">
+  <span class="name">New world</span>
+  <input name="title" placeholder="Its name" required maxlength="80" autocomplete="off">
+  <textarea name="pitch" rows="3" placeholder="What it's about, in a line or two (optional)"></textarea>
+  <button>Make it</button><span class="msg" id="new-msg"></span></form>`;
+
+async function load() {
+  const { worlds } = await (await fetch("/api/worlds")).json();
+  $("grid").innerHTML = NEW + worlds.map(card).join("");
+  $("new").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: f.get("title"), pitch: f.get("pitch") || "" }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $("new-msg").textContent = j.detail || `HTTP ${r.status}`; return; }
+    location.href = `/worlds/${encodeURIComponent(j.slug)}`;
+  };
+}
+load().catch((e) => { $("grid").innerHTML = `<p class="msg">${esc(e.message)}</p>`; });
+</script>
+<script src="/static/nav.js" defer></script>
+</body>
+</html>

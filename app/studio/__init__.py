@@ -37,7 +37,6 @@ from .core import (  # noqa: F401
 from .shelf import (  # noqa: F401
     _art,
     _shown,
-    _spent_by_project,
     books,
     mode,
     running,

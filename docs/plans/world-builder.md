@@ -275,6 +275,13 @@ Deploy files stay in `~/writers-room-deploy`.
    startup, so the prompts don't change. Each world has its own `usage.jsonl`; `to_worlds.py
    --data-from` splits the old ledger into them.
 4. **The new nav (6)**, with `/status` as the one source for cost and status.
+   **Done 2026-11-12** on branch `world-builder`: the nine screens and one nav bar (`nav.js`,
+   `nav.css`) on every page; `GET /api/worlds/<w>/status` (`app/worlds.py`) gives phase, pages
+   (laid out, drawn, lettered, approved, flagged) and spend (writing, drawing, other) to the nav,
+   Worlds, Backstage, Production's spend card and the Studio shelf. `/studio`, `/easy`, `/quick`,
+   `/showrunner` and `/ai` redirect; `landing.html`, `home.html` and `showrunner.html` are gone
+   (git history). Not done: one look — the Comic tab (the Studio) keeps its dark style, and the
+   backstage desks keep theirs under the new bar; minecraft/video tabs wait for those tools.
 5. **Worker, three compose projects, Keycloak (8, 9, 13).**
 6. **Rename the repo (11).**
 7. **The art check for drawn-in words (10)** can go at any point.

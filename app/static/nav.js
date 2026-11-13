@@ -1,114 +1,78 @@
-/* The one navigation bar, on every page: the book's lifecycle as four stages -
- * Imagine, Write, Draw, Ship - plus the campaign you are in, where it stands,
- * and a Backstage menu for everything that is setup rather than storytelling.
+/* The one navigation bar, on every page (docs/plans/world-builder.md, "Navigation"):
  *
- * Injected above each page's own header; no framework, include with defer. */
+ *   World Builder   [world ▾]   Agents   Tools
+ *   Overview  Bible  Comic  Backstage  AI Config          where it stands, from /status
+ *   ⚠ No working API key for this world.  [Set key]       only inside a world
+ *
+ * The world comes from the page's URL (/worlds/<w>/..., or ?p= on a backstage page). The
+ * status line is GET /api/worlds/<w>/status, the one source every screen's numbers come from.
+ * Include with defer; no framework. */
 
 (function () {
-  const WITH_P = ["/", "/ai", "/story", "/preproduction", "/production", "/renders", "/letter", "/voices", "/evals"];
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const params = new URLSearchParams(location.search);
-  // the campaign is chosen once, on the front page; arriving with ?p= makes it stick
-  let slug = params.get("p") || localStorage.getItem("wr.campaign") || "";
-  if (params.get("p")) localStorage.setItem("wr.campaign", slug);
-
-  // a campaign page reached without ?p= gets the chosen campaign put in its URL,
-  // so what the page shows is always the context the bar names
-  if (slug && !params.get("p") && WITH_P.includes(location.pathname) && location.pathname !== "/") {
-    params.set("p", slug);
-    location.replace(`${location.pathname}?${params}`);
-    return;
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const enc = encodeURIComponent;
+  if (!document.querySelector('link[href="/static/nav.css"]')) {
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "/static/nav.css";
+    document.head.append(css);
   }
-
-  const href = (path) => (WITH_P.includes(path) && slug ? `${path}?p=${encodeURIComponent(slug)}` : path);
-
-  // which page of the production app serves each phase
-  const PHASE_PAGE = {
-    intake: "/preproduction", development: "/production", drafts: "/production",
-    audition: "/production", writing: "/production", execution: "/production",
-    lettering: "/letter", presscheck: "/production",
-  };
-
-  const STAGES = [
-    ["Imagine", [["Sprint tools", "/tools"]]],
-    ["Write", [["Story desk", "/story"], ["Pre-production", "/preproduction"], ["Production", "/production"]]],
-    ["Draw", [["Art department", "/art"], ["Sheets", "/sheets"], ["Renders", "/renders"]]],
-    ["Ship", [["Lettering", "/letter"]]],
-  ];
-
-  const filesHost = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "" :
-    `${location.protocol}//files.${location.host}`;
-  const BACKSTAGE = [
-    ["The whole room", "/room"], ["One-button screen", "/quick"], ["Voices", "/voices"], ["Check the checker", "/evals"],
-    ...(filesHost ? [["Files", filesHost]] : []),
-  ];
-
+  const params = new URLSearchParams(location.search);
   const here = location.pathname;
-  const stageOf = (p) => STAGES.find(([, items]) => items.some(([, path]) => p === path || p.startsWith(path + "/")))?.[0];
-  const current = stageOf(here);
+  const inPath = here.match(/^\/worlds\/([a-z0-9][a-z0-9_-]*)(\/[a-z]+)?\/?$/);
+  // backstage pages take the world as ?p= (and keep it in localStorage, as they always have)
+  let world = window.WORLD || (inPath && inPath[1]) || params.get("p") || "";
+  if (world) { try { localStorage.setItem("wr.campaign", world); } catch {} }
+  const tab = inPath ? (inPath[2] || "") : "";
 
-  const menu = (label, items, open) => `
-    <details class="wr-menu${open ? " wr-here" : ""}">
-      <summary>${label}</summary>
-      <div class="wr-drop">${items.map(([name, path]) =>
-        `<a href="${href(path)}"${path === here ? ' aria-current="page"' : ""}${path.startsWith("http") ? ' target="_blank" rel="noreferrer"' : ""}>${name}</a>`).join("")}
-      </div>
-    </details>`;
+  const BACKSTAGE_PAGES = ["/preproduction", "/production", "/letter", "/renders", "/voices", "/evals", "/room"];
+  const TABS = [["", "Overview"], ["/bible", "Bible"], ["/comic", "Comic"], ["/backstage", "Backstage"], ["/ai", "AI Config"]];
+  const currentTab = inPath ? tab : here === "/story" ? "/bible" : BACKSTAGE_PAGES.includes(here) ? "/backstage" : null;
+  const cur = (on) => (on ? ' aria-current="page"' : "");
 
   const bar = document.createElement("nav");
   bar.className = "wr-nav";
   bar.innerHTML = `
-    <a class="wr-brand" href="/">Writers&rsquo; Room</a>
-    <span class="wr-stages">
-      ${STAGES.map(([name, items], i) =>
-        (i ? '<i class="wr-arrow">→</i>' : "") + menu(name, items, name === current)).join("")}
-    </span>
-    <span class="wr-side">
-      <a class="wr-campname${slug ? "" : " none"}" href="/"
-         title="switch campaign - back to the front page">${slug ? esc(slug) : "choose a campaign →"}</a>
-      <a class="wr-phase" hidden></a>
-      ${slug ? `<a class="wr-ai" href="/ai?p=${encodeURIComponent(slug)}">AI Config</a>` : ""}
-      ${menu("Backstage", BACKSTAGE)}
-    </span>`;
+    <a class="wr-brand" href="/"${cur(here === "/")}>World Builder</a>
+    <select class="wr-world" aria-label="World"><option value="">${world ? esc(world) : "Choose a world"}</option></select>
+    <a href="/agents"${cur(here === "/agents")}>Agents</a>
+    <a href="/tools"${cur(here === "/tools")}>Tools</a>`;
   document.body.prepend(bar);
-
-  // one open menu at a time; any click outside closes them
-  bar.addEventListener("toggle", (e) => {
-    if (e.target.open) for (const d of bar.querySelectorAll("details[open]")) if (d !== e.target) d.open = false;
-  }, true);
-  document.addEventListener("click", (e) => {
-    if (!e.target.closest(".wr-nav details")) for (const d of bar.querySelectorAll("details[open]")) d.open = false;
-  });
+  const pick = bar.querySelector(".wr-world");
+  pick.onchange = () => {
+    if (pick.value) location.href = `/worlds/${enc(pick.value)}${currentTab && currentTab !== "/backstage" ? currentTab : ""}`;
+  };
 
   fetch("/api/projects").then((r) => r.json()).then(({ projects }) => {
-    if (slug && !(projects || []).includes(slug)) {   // a renamed or deleted campaign
-      slug = ""; localStorage.removeItem("wr.campaign");
-      const label = bar.querySelector(".wr-campname");
-      label.textContent = "choose a campaign →"; label.classList.add("none");
-    }
-    if (!slug) return;
-    keyBanner();
-    return fetch(`/api/projects/${encodeURIComponent(slug)}`).then((r) => r.json()).then((p) => {
-      if (!p.phase) return;
-      const chip = bar.querySelector(".wr-phase");
-      chip.textContent = p.phase;
-      chip.href = `${PHASE_PAGE[p.phase] || "/production"}?p=${encodeURIComponent(slug)}`;
-      chip.title = `${slug} is in ${p.phase} - continue there`;
-      chip.hidden = false;
-    });
+    projects = projects || [];
+    if (world && !projects.includes(world)) world = "";
+    pick.innerHTML = (world ? "" : `<option value="">Choose a world</option>`) +
+      projects.map((p) => `<option value="${esc(p)}"${p === world ? " selected" : ""}>${esc(p)}</option>`).join("");
+    if (!world || currentTab === null) return;
+    const tabs = document.createElement("div");
+    tabs.className = "wr-tabs";
+    tabs.innerHTML = TABS.map(([t, name]) => `<a href="/worlds/${enc(world)}${t}"${cur(t === currentTab)}>${name}</a>`).join("")
+      + `<span class="wr-status"></span>`;
+    bar.after(tabs);
+    status(tabs.querySelector(".wr-status"), tabs);
   }).catch(() => {});
 
-  // inside a world, a missing or refused key says so under the bar, with the way to fix it
-  function keyBanner() {
-    if (here === "/ai") return;
-    fetch(`/api/projects/${encodeURIComponent(slug)}/ai`).then((r) => (r.ok ? r.json() : null)).then((ai) => {
-      if (!ai || ai.status === "ok") return;
-      const b = document.createElement("div");
-      b.className = "wr-keybanner";
-      b.style.cssText = "background:#fff4e5;color:#7a4b00;border-bottom:1px solid #f0c27a;padding:.45rem 1rem;font-size:.85rem";
-      b.innerHTML = `${ai.status === "missing" ? `No API key for ${esc(slug)} yet.` : `${esc(slug)}'s API key isn't working${ai.status_note ? ` (${esc(ai.status_note)})` : ""}.`}
-        <a href="/ai?p=${encodeURIComponent(slug)}" style="margin-left:.5rem;font-weight:600">Set key</a>`;
-      bar.after(b);
+  const money = (n) => `$${(n || 0).toFixed(2)}`;
+  function status(el, tabs) {
+    fetch(`/api/worlds/${enc(world)}/status`).then((r) => (r.ok ? r.json() : null)).then((s) => {
+      if (!s) return;
+      const p = s.pages || {};
+      el.innerHTML = [s.running ? "<b>working</b>" : s.phase ? esc(s.phase) : "",
+        p.total ? `${p.drawn}/${p.total} drawn · ${p.approved} approved` : "",
+        `<b>${money(s.spent?.total)}</b> spent`].filter(Boolean).join(" · ");
+      el.title = `Writing ${money(s.spent?.writing)} · drawing ${money(s.spent?.drawing)} · other ${money(s.spent?.other)}`;
+      window.dispatchEvent(new CustomEvent("wr:status", { detail: s }));
+      if (s.key !== "ok" && currentTab !== "/ai") {
+        const b = document.createElement("div");
+        b.className = "wr-banner";
+        b.innerHTML = `${s.key === "missing" ? `No API key for ${esc(s.name)} yet.` : `${esc(s.name)}'s API key isn't working.`}
+          <a href="/worlds/${enc(world)}/ai">Set key</a>`;
+        tabs.after(b);
+      }
     }).catch(() => {});
   }
 })();

@@ -1,9 +1,8 @@
 """The easy desk (app/easy.py)."""
 from fastapi import APIRouter
-from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .common import STATIC, not_found
+from .common import not_found
 
 router = APIRouter()
 
@@ -13,11 +12,6 @@ router = APIRouter()
 from .. import easy  # noqa: E402 - kept with its routes, so the desk can be taken out in one piece
 
 
-@router.get("/easy")
-def easy_page():
-    """The easy desk: pick a campaign, see where it stands, and do the next thing - draw it, fix
-    a page, change a character's look and redraw their pages, edit the words, download."""
-    return FileResponse(STATIC / "easy.html")
 
 
 class EasyDraw(BaseModel):

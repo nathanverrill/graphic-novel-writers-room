@@ -210,7 +210,7 @@
 </head>
 <body>
 <header class="top">
-  <h1><a href="/studio">Studio</a></h1>
+  <h1><a href="/">Comic</a></h1>
   <span id="crumb"></span>
   <nav class="tabs" id="tabs" hidden></nav>
 </header>
@@ -263,7 +263,7 @@
   }
 
   const q = new URLSearchParams(location.search);
-  const S = { slug: q.get("b") || "", mode: q.get("m") || "", page: q.get("p") || "", st: null, chat: [], timer: null, cmp: null, sending: false };
+  const S = { slug: window.WORLD || q.get("b") || "", mode: q.get("m") || "", page: q.get("p") || "", st: null, chat: [], timer: null, cmp: null, sending: false };
   const B = (p) => `/api/studio/${enc(S.slug)}${p}`;
   const P = (p) => `/api/projects/${enc(S.slug)}${p}`;
   const img = (n, kind, v) => B(`/page/p${pad(n)}.png?kind=${kind}&v=${v}`);
@@ -278,10 +278,10 @@
     const u = new URL(location.href);
     for (const [k, v] of Object.entries(params)) v ? u.searchParams.set(k, v) : u.searchParams.delete(k);
     history.pushState(null, "", u);
-    S.slug = u.searchParams.get("b") || ""; S.mode = u.searchParams.get("m") || ""; S.page = u.searchParams.get("p") || "";
+    S.slug = window.WORLD || u.searchParams.get("b") || ""; S.mode = u.searchParams.get("m") || ""; S.page = u.searchParams.get("p") || "";
     show();
   }
-  window.onpopstate = () => { const u = new URLSearchParams(location.search); if (S.page && !u.get("p")) S.from = +S.page; S.slug = u.get("b") || ""; S.mode = u.get("m") || ""; S.page = u.get("p") || ""; show(); };
+  window.onpopstate = () => { const u = new URLSearchParams(location.search); if (S.page && !u.get("p")) S.from = +S.page; S.slug = window.WORLD || u.get("b") || ""; S.mode = u.get("m") || ""; S.page = u.get("p") || ""; show(); };
 
   // ---- the shelf ------------------------------------------------------------------------
   async function shelf() {
@@ -908,5 +908,6 @@
   show();
 })();
 </script>
+<script src="/static/nav.js" defer></script>
 </body>
 </html>
