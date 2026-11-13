@@ -90,7 +90,7 @@ dialog .end{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
   <span class="note">the threat at the center &mdash; and the stories that converge to meet it</span>
   <span class="spacer"></span>
   <button id="newc">New threat</button>
-  <button id="gear" title="OpenRouter key for AI ideas">API key</button>
+  <button id="gear" title="The world whose key pays for AI calls">World</button>
 </header>
 
 <div class="layout">
@@ -138,9 +138,9 @@ dialog .end{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
 </div>
 
 <dialog id="settings">
-  <h3>API key</h3>
-  <p>AI ideas need an OpenRouter key. Paste it once &mdash; it&rsquo;s stored on the server and everyone here shares it. Everything else works without it.</p>
-  <input id="s-key" type="password" placeholder="sk-or-...">
+  <h3>World</h3>
+  <p>AI calls go through the World Builder app and are paid by the world chosen here, on its own key (its AI Config). Everyone here uses the same world.</p>
+  <select id="s-key"></select>
   <p class="note" id="s-msg"></p>
   <div class="end"><button id="s-cancel">Close</button><button class="primary" id="s-save">Save for everyone</button></div>
 </dialog>
@@ -333,15 +333,21 @@ $("ideabtn").onclick = async () => {
 };
 $("ideaown").onclick = () => { $("igrid").hidden = true; $("answer").focus(); };
 
-// key
-$("gear").onclick = () => { $("s-msg").textContent = configured ? "A key is already set; saving replaces it for everyone." : ""; $("settings").showModal(); };
+// the world whose key pays (tools/room.py)
+async function fillWorlds(){
+  const c = await fetch("/api/config").then(r => r.json()).catch(() => ({}));
+  $("s-key").innerHTML = (c.worlds || []).map(w => `<option ${w === c.world ? "selected" : ""}>${w}</option>`).join("")
+    || `<option value="">no worlds in the app yet</option>`;
+}
+fillWorlds();
+$("gear").onclick = async () => { await fillWorlds(); $("s-msg").textContent = configured ? "Saving changes the world for everyone here." : ""; $("settings").showModal(); };
 $("s-cancel").onclick = () => $("settings").close();
 $("s-save").onclick = async () => {
-  const r = await fetch("/api/key", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({key: $("s-key").value.trim()})});
+  const r = await fetch("/api/world", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({world: $("s-key").value})});
   const j = await r.json().catch(() => ({}));
   if (!r.ok){ $("s-msg").textContent = j.detail || "failed"; return; }
-  configured = true; $("s-key").value = "";
+  configured = true;
   $("settings").close();
 };
 

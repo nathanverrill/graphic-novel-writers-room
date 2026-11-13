@@ -1,20 +1,15 @@
-# Forge: rapid character creation on the hero's journey wheel. No LLM, no key -
-# the page does the work; this back half only keeps the finished characters in
-# a bucket so the whole team's roster accumulates.
+# Forge: rapid character creation on the hero's journey wheel. The page does the
+# work; this back half keeps the finished characters in a bucket so the whole
+# team's roster accumulates, and asks for AI ideas through the app on a world's key.
 import json
-import os
 import re
 import time
-import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 
-OPENROUTER = "https://openrouter.ai/api/v1"
-CHAT_MODEL = os.getenv("CHAT_MODEL", "openai/gpt-5.6-luna")
 FIELDS = ["name", "why", "incentive", "motive", "weakness", "change", "ret"]
 LABELS = {"name": "who they are", "why": "their why - the wound or debt that still shapes them",
           "incentive": "their incentive - what they want badly enough to act",
@@ -26,6 +21,7 @@ LABELS = {"name": "who they are", "why": "their why - the wound or debt that sti
 app = FastAPI()
 INDEX = (Path(__file__).parent / "index.html").read_text()
 from store import bucket  # noqa: E402 - the bucket when BUCKET is set (any S3 store), ./data files when not
+import room  # noqa: E402 - model calls go through the app, on a world's key
 
 
 @app.get("/")
@@ -34,38 +30,32 @@ def index():
 
 
 def _key():
-    try:
-        return json.loads(bucket().blob("settings.json").download_as_text()).get("key", "")
-    except Exception:
-        return ""
+    """The world whose key pays for the model calls (tools/room.py); "" until one is chosen."""
+    return room.world(bucket)
 
 
 @app.get("/api/config")
 def config():
-    return {"configured": bool(_key())}
+    return {"configured": bool(_key()), "world": _key(), "worlds": room.worlds()}
 
 
-@app.post("/api/key")
-def set_key(d: dict = Body(...)):
-    k = (d.get("key") or "").strip()
-    if not k:
-        raise HTTPException(400, "paste an OpenRouter key")
-    bucket().blob("settings.json").upload_from_string(json.dumps({"key": k}))
-    return {"ok": True}
+@app.post("/api/world")
+def set_world(d: dict = Body(...)):
+    return room.set_world(bucket, d.get("world"))
 
 
 @app.post("/api/suggest")
 def suggest(d: dict = Body(...)):
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     field = d.get("field")
     if field not in FIELDS:
         raise HTTPException(400, "unknown field")
     a = d.get("answers") or {}
     have = "\n".join(f"- {LABELS[f]}: {str(a.get(f)).strip()}" for f in FIELDS
                      if f != field and str(a.get(f) or "").strip()) or "(nothing yet - they are starting fresh)"
-    payload = {"model": CHAT_MODEL, "max_tokens": 300, "temperature": 0.9,
+    payload = {"max_tokens": 300, "temperature": 0.9,
                "messages": [
                    {"role": "system", "content":
                     "You help a writer forge a graphic-novel character at speed. Given what they have "
@@ -75,17 +65,7 @@ def suggest(d: dict = Body(...)):
                     "and contradict none of it. Reply with ONLY a JSON array of 3 strings."},
                    {"role": "user", "content":
                     f"The character so far:\n{have}\n\nSuggest 3 options for {LABELS[field]}."}]}
-    req = urllib.request.Request(
-        f"{OPENROUTER}/chat/completions", data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "HTTP-Referer": "https://github.com/writers-room", "X-Title": "forge"})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            result = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise HTTPException(502, f"HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
-    except Exception as e:
-        raise HTTPException(502, str(e))
+    result = room.call(bucket, "chat", payload, "forge", timeout=120)
     text = ((result.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     try:
         m = re.search(r"\[.*\]", text, re.S)
@@ -103,14 +83,14 @@ def suggest(d: dict = Body(...)):
 def polish(d: dict = Body(...)):
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     draft_text = str(d.get("conclusion") or "").strip()
     if not draft_text:
         raise HTTPException(400, "nothing to improve yet")
     a = d.get("answers") or {}
     have = "\n".join(f"- {LABELS[f]}: {str(a.get(f)).strip()}" for f in FIELDS
                      if str(a.get(f) or "").strip()) or "(none)"
-    payload = {"model": CHAT_MODEL, "max_tokens": 400, "temperature": 0.85,
+    payload = {"max_tokens": 400, "temperature": 0.85,
                "messages": [
                    {"role": "system", "content":
                     "You polish the one-breath summary of a graphic-novel character. Rewrite the "
@@ -119,17 +99,7 @@ def polish(d: dict = Body(...)):
                     "preamble, no quotes, no bullets - reply with only the paragraph."},
                    {"role": "user", "content":
                     f"The established facts:\n{have}\n\nThe draft:\n{draft_text}\n\nRewrite it."}]}
-    req = urllib.request.Request(
-        f"{OPENROUTER}/chat/completions", data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "HTTP-Referer": "https://github.com/writers-room", "X-Title": "forge"})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            result = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise HTTPException(502, f"HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
-    except Exception as e:
-        raise HTTPException(502, str(e))
+    result = room.call(bucket, "chat", payload, "forge", timeout=120)
     text = (((result.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip().strip('"')
     if not text:
         raise HTTPException(502, "no rewrite in the reply")

@@ -4,24 +4,16 @@
 # files shared in the bucket, chat per browser.
 import base64
 import json
-import os
 import re
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 
 from store import bucket  # the bucket when BUCKET is set (any S3 store), ./data files when not
+import room  # noqa: E402 - model calls go through the app, on a world's key
 
-OPENROUTER = "https://openrouter.ai/api/v1"
-CHAT_MODEL = os.getenv("CHAT_MODEL", "openai/gpt-5.6-luna")
-IMAGE_MODEL = os.getenv("IMAGE_MODEL", "openai/gpt-image-2.5-sunburst")   # what Easel draws with
-# each campaign's Easel bucket, for the courtesy copy: EASEL_BUCKETS="camp=bucket,camp=bucket",
-# set by the deployment; unset, no copy is made
-EASEL_BUCKET = dict(p.split("=", 1) for p in os.getenv("EASEL_BUCKETS", "").split(",") if "=" in p)
 TEXT_EXT = (".md", ".txt")
 IMG_TYPE = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
             ".webp": "image/webp", ".gif": "image/gif"}
@@ -73,15 +65,13 @@ def index():
 
 
 def _key():
-    try:
-        return json.loads(bucket().blob("settings.json").download_as_text()).get("key", "")
-    except Exception:
-        return ""
+    """The world whose key pays for the model calls (tools/room.py); "" until one is chosen."""
+    return room.world(bucket)
 
 
 @app.get("/api/config")
 def config():
-    return {"configured": bool(_key()), "campaigns": camps()}
+    return {"configured": bool(_key()), "world": _key(), "worlds": room.worlds(), "campaigns": camps()}
 
 
 @app.post("/api/campaigns")
@@ -96,13 +86,9 @@ def add_camp(d: dict = Body(...)):
     return {"slug": slug, "campaigns": all_}
 
 
-@app.post("/api/key")
-def set_key(d: dict = Body(...)):
-    k = (d.get("key") or "").strip()
-    if not k:
-        raise HTTPException(400, "paste an OpenRouter key")
-    bucket().blob("settings.json").upload_from_string(json.dumps({"key": k}))
-    return {"ok": True}
+@app.post("/api/world")
+def set_world(d: dict = Body(...)):
+    return room.set_world(bucket, d.get("world"))
 
 
 @app.get("/api/{camp}/files")
@@ -169,7 +155,7 @@ def chat(camp: str, d: dict = Body(...)):
     camp_ok(camp)
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     msgs = [m for m in (d.get("messages") or [])
             if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("content")][-30:]
     if not msgs:
@@ -241,18 +227,8 @@ def _material(camp, cap=80000):
 
 
 def _model(key, messages, max_tokens):
-    payload = {"model": CHAT_MODEL, "max_tokens": max_tokens, "messages": messages}
-    req = urllib.request.Request(
-        f"{OPENROUTER}/chat/completions", data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "HTTP-Referer": "https://github.com/writers-room", "X-Title": "riff"})
-    try:
-        with urllib.request.urlopen(req, timeout=280) as r:
-            result = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise HTTPException(502, f"HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
-    except Exception as e:
-        raise HTTPException(502, str(e))
+    payload = {"max_tokens": max_tokens, "messages": messages}
+    result = room.call(bucket, "chat", payload, "riff", timeout=280)
     reply = ((result.get("choices") or [{}])[0].get("message") or {}).get("content")
     if not reply:
         raise HTTPException(502, "no reply in the response")
@@ -325,7 +301,7 @@ def synthesize(camp: str, d: dict = Body(...)):
     camp_ok(camp)
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     name = name_ok(str(d.get("file") or ""))
     refin = _refinements(camp)
     if not refin.strip():
@@ -466,17 +442,7 @@ def _viz_ok(kind):
 
 
 def _image(key, prompt):
-    req = urllib.request.Request(
-        f"{OPENROUTER}/images", data=json.dumps({"model": IMAGE_MODEL, "prompt": prompt}).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "HTTP-Referer": "https://github.com/writers-room", "X-Title": "riff"})
-    try:
-        with urllib.request.urlopen(req, timeout=280) as r:
-            result = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise HTTPException(502, f"{IMAGE_MODEL}: HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
-    except Exception as e:
-        raise HTTPException(502, str(e))
+    result = room.call(bucket, "images", {"prompt": prompt}, "riff", timeout=280)
     data = (result.get("data") or [{}])[0]
     if not data.get("b64_json"):
         raise HTTPException(502, "no image in the reply")
@@ -489,7 +455,7 @@ def story_beats(camp: str):
     camp_ok(camp)
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     material = "\n\n".join(_material(camp)[0])
     text = _model(key, [
         {"role": "system", "content":
@@ -519,7 +485,7 @@ def visualize(camp: str, d: dict = Body(...)):
     camp_ok(camp)
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     kind = str(d.get("kind") or "")
     if kind == "page":
         b = d.get("beat") or {}
@@ -548,23 +514,8 @@ def visualize(camp: str, d: dict = Body(...)):
     blob = bucket().blob(f"{camp}/viz/{kindkey}/{ts}.png")
     blob.metadata = {"title": title, "prompt": prompt[:1500]}
     blob.upload_from_string(png, content_type="image/png")
-    _mirror_to_easel(camp, png, prompt)
     return {"kind": kindkey, "ts": ts, "title": title}
 
-
-def _mirror_to_easel(camp, png, prompt):
-    """A courtesy copy into the campaign's Easel gallery - same image, same prompt - so the
-    team can see and iterate there. Never fails the visualization."""
-    if not os.getenv("BUCKET") or camp not in EASEL_BUCKET:
-        return
-    try:
-        import uuid
-        blob = bucket(EASEL_BUCKET[camp]).blob(
-            f"img/{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}.png")
-        blob.metadata = {"model": IMAGE_MODEL, "prompt": prompt[:800]}
-        blob.upload_from_string(png, content_type="image/png")
-    except Exception:
-        pass
 
 
 @app.get("/api/{camp}/viz")

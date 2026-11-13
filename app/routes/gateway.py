@@ -1,4 +1,4 @@
-"""The tools' way into a world (tools/compose.yml: Sheets, the Art Department).
+"""The tools' way into a world (tools/compose.yml: Sheets, the Art Department, the sprint tools).
 
 The tools hold no API key and mount no world. They read a world's canon and make images here,
 and the app sends each image call to the world's own endpoint with its own key (AI Config),
@@ -47,15 +47,12 @@ def _access(slug):
     return a
 
 
-@router.post("/api/worlds/{slug}/ai/images")
-def images(slug: str, request: Request, payload: dict = Body(...)):
-    """One image call, passed to the world's images endpoint as it is (model, prompt,
-    input_references); the provider's answer comes back as it is."""
+def _send(slug, request, payload, path, kind):
+    """One call to the world's endpoint, with its key; the provider's answer as it is. Its
+    cost goes in the world's usage.jsonl under the tool's name (X-Title)."""
     a = _access(slug)
-    if not isinstance(payload.get("model"), str) or not isinstance(payload.get("prompt"), str):
-        raise HTTPException(400, "send model and prompt")
     tool = (request.headers.get("x-title") or "tool")[:40]
-    req = aiconfig.request(a, aiconfig.image_path(a.base), payload, tool)
+    req = aiconfig.request(a, path, payload, tool)
     t0 = time.time()
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
@@ -63,12 +60,30 @@ def images(slug: str, request: Request, payload: dict = Body(...)):
     except urllib.error.HTTPError as e:
         aiconfig.noticed(a, e.code)
         body = e.read()[:600].decode(errors="replace")
-        usage.ledger(slug, tool, "image", payload["model"], None, time.time() - t0, error=f"HTTP {e.code}")
+        usage.ledger(slug, tool, kind, payload["model"], None, time.time() - t0, error=f"HTTP {e.code}")
         raise HTTPException(e.code if 400 <= e.code < 500 else 502, f"the endpoint answered HTTP {e.code}: {body}")
     except (OSError, ValueError) as e:
         raise HTTPException(502, f"no answer from the endpoint: {e}")
-    usage.ledger(slug, tool, "image", payload["model"], (result.get("usage") or {}).get("cost"), time.time() - t0)
+    usage.ledger(slug, tool, kind, payload["model"], (result.get("usage") or {}).get("cost"), time.time() - t0)
     return result
+
+
+@router.post("/api/worlds/{slug}/ai/images")
+def images(slug: str, request: Request, payload: dict = Body(...)):
+    """One image call (prompt, input_references; model, else the world's art model)."""
+    if not isinstance(payload.get("prompt"), str):
+        raise HTTPException(400, "send a prompt")
+    payload = {**payload, "model": payload.get("model") or aiconfig.model(_world(slug), "art")}
+    return _send(slug, request, payload, aiconfig.image_path(_access(slug).base), "image")
+
+
+@router.post("/api/worlds/{slug}/ai/chat")
+def chat(slug: str, request: Request, payload: dict = Body(...)):
+    """One /chat/completions call (messages; model, else the world's fast model)."""
+    if not isinstance(payload.get("messages"), list):
+        raise HTTPException(400, "send messages")
+    payload = {**payload, "model": payload.get("model") or aiconfig.model(_world(slug), "fast")}
+    return _send(slug, request, payload, "/chat/completions", "chat")
 
 
 @router.get("/api/worlds/{slug}/ai/image-models")

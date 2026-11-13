@@ -1,22 +1,18 @@
-# Easel's small back half: serve the page, hold the one shared OpenRouter key
-# (pasted once, kept in the bucket), draw images with it, and keep every image
+# Easel's small back half: serve the page, draw images through the app on the chosen
+# world's key (its art model, Sunburst by default), and keep every image
 # in the bucket so the gallery is everyone's.
 import base64
-import json
 import time
-import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 
-OPENROUTER = "https://openrouter.ai/api/v1"
-MODEL = "openai/gpt-image-2.5-sunburst"    # the only image model Easel draws with
 app = FastAPI()
 INDEX = (Path(__file__).parent / "index.html").read_text()
 from store import bucket  # noqa: E402 - the bucket when BUCKET is set (any S3 store), ./data files when not
+import room  # noqa: E402 - model calls go through the app, on a world's key
 
 
 @app.get("/")
@@ -25,49 +21,33 @@ def index():
 
 
 def _key():
-    try:
-        return json.loads(bucket().blob("settings.json").download_as_text()).get("key", "")
-    except Exception:
-        return ""
+    """The world whose key pays for the model calls (tools/room.py); "" until one is chosen."""
+    return room.world(bucket)
 
 
 @app.get("/api/config")
 def config():
-    return {"configured": bool(_key())}
+    return {"configured": bool(_key()), "world": _key(), "worlds": room.worlds()}
 
 
-@app.post("/api/key")
-def set_key(d: dict = Body(...)):
-    k = (d.get("key") or "").strip()
-    if not k:
-        raise HTTPException(400, "paste an OpenRouter key")
-    bucket().blob("settings.json").upload_from_string(json.dumps({"key": k}))
-    return {"ok": True}
+@app.post("/api/world")
+def set_world(d: dict = Body(...)):
+    return room.set_world(bucket, d.get("world"))
 
 
 @app.post("/api/generate")
 def generate(d: dict = Body(...)):
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     prompt = (d.get("prompt") or "").strip()
     if not prompt:
         raise HTTPException(400, "empty prompt")
-    payload = {"model": MODEL, "prompt": prompt}
+    payload = {"prompt": prompt}
     refs = [r for r in (d.get("refs") or []) if isinstance(r, str) and r.startswith("data:")][:3]
     if refs:
         payload["input_references"] = [{"type": "image_url", "image_url": {"url": r}} for r in refs]
-    req = urllib.request.Request(
-        f"{OPENROUTER}/images", data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "HTTP-Referer": "https://github.com/writers-room", "X-Title": "easel"})
-    try:
-        with urllib.request.urlopen(req, timeout=280) as r:
-            result = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise HTTPException(502, f"HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
-    except Exception as e:
-        raise HTTPException(502, str(e))
+    result = room.call(bucket, "images", payload, "easel", timeout=280)
     data = (result.get("data") or [{}])[0]
     if not data.get("b64_json"):
         raise HTTPException(502, "no image in the reply")

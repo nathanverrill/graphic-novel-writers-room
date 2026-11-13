@@ -14,7 +14,7 @@
 # download_as_bytes / upload_from_string(data, content_type) / delete, .metadata (a dict
 # set before an upload, read after) and .content_type; and bucket().list_blobs(prefix).
 #
-# Edit this copy (tools/store.py), then scripts/sync_tools.sh puts it in every tool.
+# One copy for all the sprint tools: each image copies it (tools/<tool>/Dockerfile).
 import json
 import os
 from pathlib import Path

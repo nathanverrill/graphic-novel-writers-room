@@ -26,6 +26,11 @@ class Provider(BaseHTTPRequestHandler):
         seen.append({"path": self.path, "auth": self.headers.get("Authorization"), "model": body.get("model")})
         if self.headers.get("Authorization") != "Bearer sk-world-key":
             self.send_response(401); self.end_headers(); return
+        if self.path.endswith("/chat/completions"):
+            out = json.dumps({"choices": [{"message": {"content": '["a", "b", "c"]'}}], "usage": {"cost": 0.001}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(out)
+            return
         png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
         out = json.dumps({"data": [{"b64_json": png}], "usage": {"cost": 0.04}}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
@@ -114,8 +119,46 @@ def test_sheets_reads_and_draws_through_the_app(world, tmp_path):
     server.should_exit = True
 
 
+def test_sprint_tool_asks_through_the_app(world, tmp_path, monkeypatch):
+    """Forge's AI ideas: the World button picks a world, and the call goes through the app on
+    that world's key and its fast model."""
+    import importlib
+    import uvicorn
+
+    from app.main import app
+    seen.clear()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", lifespan="off"))
+    threading.Thread(target=server.run, daemon=True).start()
+    end = time.time() + 20
+    while not server.started:
+        assert time.time() < end
+        time.sleep(0.05)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    monkeypatch.setenv("ROOM_URL", f"http://127.0.0.1:{port}")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "forge"))
+    monkeypatch.syspath_prepend(str(ROOT / "tools" / "forge"))
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    for m in ("room", "store", "app"):
+        sys.modules.pop(m, None)
+    forge = importlib.import_module("app")
+    try:
+        c = TestClient(forge.app)
+        assert c.post("/api/suggest", json={"field": "why"}).json()["detail"].startswith("no world chosen")
+        assert c.get("/api/config").json()["worlds"] == ["w"]
+        assert c.post("/api/world", json={"world": "nope"}).status_code == 400
+        assert c.post("/api/world", json={"world": "w"}).json() == {"ok": True, "world": "w"}
+        assert c.post("/api/suggest", json={"field": "why", "answers": {}}).json() == {"ideas": ["a", "b", "c"]}
+        assert seen[-1] == {"path": "/v1/chat/completions", "auth": "Bearer sk-world-key", "model": "openai/gpt-5.6-luna"}
+    finally:
+        for m in ("room", "store", "app"):
+            sys.modules.pop(m, None)
+        server.should_exit = True
+
+
 def test_tools_hold_no_key():
-    for f in ("tools/sheets/sheets.py", "tools/sheets/server.py", "tools/art/server.py",
-              "tools/sheets/Dockerfile", "tools/art/Dockerfile", "tools/compose.yml"):
+    files = ["tools/sheets/sheets.py", "tools/sheets/server.py", "tools/art/server.py", "tools/compose.yml"]
+    files += [str(p.relative_to(ROOT)) for p in (ROOT / "tools").glob("*/*") if p.suffix in (".py", ".html") or p.name == "Dockerfile"]
+    for f in files:
         text = (ROOT / f).read_text()
-        assert "keys.json" not in text and "OPENROUTER_API_KEY" not in text and "SECRETS" not in text, f
+        for bad in ("keys.json", "OPENROUTER_API_KEY", "SECRETS", "openrouter.ai", "sk-or-", "/api/key\""):
+            assert bad not in text, f"{f}: {bad}"

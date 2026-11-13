@@ -1,26 +1,22 @@
 # Persona: build one character bot together. The .md files are the character's
 # canon, the voice field tunes how they speak, the face is the avatar. Everything
 # lives in one bucket (bot.json + face + settings.json), so the whole team
-# edits and talks to the same character. Chat goes through OpenRouter with the
-# shared key, same as Easel.
+# edits and talks to the same character. Chat goes through the app on the
+# chosen world's key (tools/room.py), same as Easel.
 import base64
 import json
-import os
 import re
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 
-OPENROUTER = "https://openrouter.ai/api/v1"
-CHAT_MODEL = os.getenv("CHAT_MODEL", "openai/gpt-5.6-luna")
 MAX_FILE = 512 * 1024
 
 app = FastAPI()
 INDEX = (Path(__file__).parent / "index.html").read_text()
 from store import bucket  # noqa: E402 - the bucket when BUCKET is set (any S3 store), ./data files when not
+import room  # noqa: E402 - model calls go through the app, on a world's key
 
 
 def _json(name, default):
@@ -39,7 +35,8 @@ def _save_bot(b):
 
 
 def _key():
-    return _json("settings.json", {}).get("key", "")
+    """The world whose key pays for the model calls (tools/room.py); "" until one is chosen."""
+    return room.world(bucket)
 
 
 def _name_ok(name):
@@ -59,17 +56,13 @@ def bot():
         face = bucket().blob("face").exists()
     except Exception:
         pass
-    return {"configured": bool(_key()), "voice": b.get("voice", ""), "face": face,
+    return {"configured": bool(_key()), "world": _key(), "worlds": room.worlds(), "voice": b.get("voice", ""), "face": face,
             "files": [{"name": n, "chars": len(t)} for n, t in sorted(b.get("files", {}).items())]}
 
 
-@app.post("/api/key")
-def set_key(d: dict = Body(...)):
-    k = (d.get("key") or "").strip()
-    if not k:
-        raise HTTPException(400, "paste an OpenRouter key")
-    bucket().blob("settings.json").upload_from_string(json.dumps({"key": k}))
-    return {"ok": True}
+@app.post("/api/world")
+def set_world(d: dict = Body(...)):
+    return room.set_world(bucket, d.get("world"))
 
 
 @app.post("/api/voice")
@@ -157,7 +150,7 @@ def get_face():
 def chat(d: dict = Body(...)):
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     msgs = [m for m in (d.get("messages") or [])
             if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("content")][-40:]
     if not msgs:
@@ -170,19 +163,9 @@ def chat(d: dict = Body(...)):
         parts.append("## Voice - how this character speaks\n" + b["voice"])
     for n, t in sorted(b.get("files", {}).items()):
         parts.append(f"## {n}\n{t}")
-    payload = {"model": CHAT_MODEL, "max_tokens": 1000,
+    payload = {"max_tokens": 1000,
                "messages": [{"role": "system", "content": "\n\n".join(parts)}] + msgs}
-    req = urllib.request.Request(
-        f"{OPENROUTER}/chat/completions", data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "HTTP-Referer": "https://github.com/writers-room", "X-Title": "persona"})
-    try:
-        with urllib.request.urlopen(req, timeout=180) as r:
-            result = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise HTTPException(502, f"HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
-    except Exception as e:
-        raise HTTPException(502, str(e))
+    result = room.call(bucket, "chat", payload, "persona", timeout=180)
     reply = ((result.get("choices") or [{}])[0].get("message") or {}).get("content")
     if not reply:
         raise HTTPException(502, "no reply in the response")

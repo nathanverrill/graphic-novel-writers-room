@@ -294,12 +294,13 @@ Deploy files stay in `~/writers-room-deploy`.
    `AUTH=keycloak` reads oauth2-proxy's headers: viewer (GET only), editor, admin (AI Config);
    the tools come in with `TOOLS_TOKEN`. Sheets and Art read worlds through
    `GET /api/worlds/<w>/canon` and make images through `POST /api/worlds/<w>/ai/images` on the
-   world's key; they mount no world and hold no key. Not done: the eight sprint tools keep
-   their pasted keys, because they also run alone on Cloud Run, where there is no app; nothing
-   ran in Docker here (Docker was off), CI brings the three projects up. For the VM: its
+   world's key; they mount no world and hold no key. The eight sprint tools too (decided
+   2026-11-13: they don't run on Cloud Run): each page's World button picks a world, and
+   `tools/room.py` sends every call through `POST /api/worlds/<w>/ai/chat` or `/images`. Not
+   done: nothing ran in Docker here (Docker was off), CI brings the three projects up. For the VM: its
    Keycloak realm (`writers-room`) needs the three client roles, and its Caddyfile must copy
    `X-Auth-Request-Groups` and strip the identity headers, as `infra/Caddyfile` does.
-6. **Rename the repo (11).**
+6. **Rename the repo (11).** On hold (the user, 2026-11-13).
 7. **The art check for drawn-in words (10)** can go at any point.
 
 The VM keeps running the current layout until the user says go. Back up on the VM before any

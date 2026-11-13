@@ -596,21 +596,23 @@ images come from (`REGISTRY`, `APP_TAG`), who the containers run as (`ROOM_UID`)
 sign-in (`AUTH`, `ROOM_HOST`), the sprint tools' links (`TOOL_URLS`), and so on — every setting is
 listed in `app/config.py` and shown, keys masked, at `/healthz`.
 
-How the room runs on a particular cloud lives in a separate repo, `writers-room-deploy`: the
-GCP VM (HTTPS, sign-in, releases with backup and rollback, operations notes), the sprint tools
-on Cloud Run, and backups.
+How the room runs on a particular machine lives in a separate repo, `writers-room-deploy`: the
+GCP VM (HTTPS, sign-in, releases with backup and rollback, operations notes) and backups.
 
 ## The sprint tools
 
-Eight standalone web apps grew out of the Avalanche hackathon (September 2026). Each is one
-folder holding one small FastAPI file, one HTML page and a Dockerfile — no code shared with the
-room — each deployed on its own, with all state in one bucket per instance. Each app has an **API key** button: the OpenRouter key is pasted once
-and stored in the bucket, and everyone on the link shares it. Their output feeds the room by
-dropping files into a campaign's `input/` (a world's `input/` holds what was exported).
+Eight small web apps grew out of the Avalanche hackathon (September 2026). Each is one folder
+under `tools/` holding one small FastAPI file and one HTML page; they share `tools/store.py`
+(their storage) and `tools/room.py` (their way to the models). They run in
+`tools/compose.yml` beside Sheets and Art, each on its own port (8101–8108), and hold no API
+key: each page's **World** button picks one of the app's worlds, and every AI call (drawing,
+chat, ideas, the canon check) goes through the app on that world's key and its default models
+(AI Config), with the cost in that world's `usage.jsonl`. Their output feeds the room by
+dropping files into a world's `input/`.
 
 | Folder | App | What it is |
 |---|---|---|
-| `tools/easel/` | **Easel** | image chat: every prompt drawn by GPT Image 2.5 Sunburst via OpenRouter, iterate by reference, everything kept in a shared gallery |
+| `tools/easel/` | **Easel** | image chat: every prompt drawn with the world's art model (GPT Image 2.5 Sunburst), iterate by reference, everything kept in a shared gallery |
 | `tools/forge/` | **Forge** | a character in seven answers — why, incentive, motive, weakness, change, return — on a hero's-journey wheel with a completion checklist |
 | `tools/spine/` | **Spine** | a story on the Seven-Point structure, asked in sprint order (ends first, the choice last), drawn as the wall |
 | `tools/station/` | **Station** | a hard-SF Antarctic facility under the 80/15/5 rule, drawn as a station map of hub and modules |
@@ -624,35 +626,17 @@ answer box, a live "how it plays out" line, ✨ AI ideas (three concise options 
 hand), a conclusion stage whose text you edit and can re-roll, and every change auto-saved as an
 immutable version grouped by lineage on a shared roster — nothing is ever lost or overwritten.
 
-### Run one locally — the place to start
-
-Each app runs on its own with two pip packages and no cloud account:
+### Running them
 
 ```sh
-cd forge     # or easel, persona, spine, station, nemesis, canon
-python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn
-.venv/bin/uvicorn app:app --port 8080     # open http://localhost:8080
+docker compose -f tools/compose.yml up -d --build     # all of them; the app must be up (compose.yml)
 ```
 
-With no `BUCKET` set, state is plain files under the app's `data/` folder (git-ignored — it
-holds the pasted key in `settings.json`); set `DATA_DIR` to put it elsewhere. Everything works
-the same as deployed except the audience: the page is only as shared as your machine's port.
-The AI features (drawing, chat, ideas, the canon check) still call OpenRouter over the
-internet with the key you paste into the app's own API key button — that part has no local mode.
-
-Storage is the only thing that changes between modes, and it is isolated in each app's
-`store.py` (edit `tools/store.py`; `scripts/sync_tools.sh` copies it): read text/bytes, write
-with metadata, exists, delete, list by prefix. `BUCKET` unset → local files; `BUCKET` set →
-that bucket through the S3 API (boto3), on any S3-compatible store: set `S3_ENDPOINT` (unset =
-AWS), `S3_REGION`, and the standard `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. To try it
-locally against the room's own SeaweedFS:
-
-```sh
-BUCKET=tools S3_ENDPOINT=http://localhost:8333 AWS_ACCESS_KEY_ID=writers-room \
-  AWS_SECRET_ACCESS_KEY=<S3_SECRET_KEY> .venv/bin/uvicorn app:app --port 8080
-```
-
-All eight at once, each on its own port (8101–8108): `docker compose -f tools/compose.yml up -d --build`.
+State is plain files in `tools/<tool>/data/` (git-ignored). Storage is isolated in
+`tools/store.py`: read text/bytes, write with metadata, exists, delete, list by prefix.
+`BUCKET` unset → local files under `DATA_DIR`; `BUCKET` set → that bucket on an S3-compatible
+store (`S3_ENDPOINT`, `S3_REGION`, `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`), for example
+compose.infra.yml's SeaweedFS.
 
 ## Layout sketch
 

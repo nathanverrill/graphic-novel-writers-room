@@ -1,12 +1,12 @@
-# Sprint tools: shared code
+# The tools
 
-The eight sprint tools (riff, spine, nemesis, canon, forge, station, easel, persona) each
-build from their own folder (a deployment builds `<tool>/` alone), so each folder carries its
-own copy of `store.py`. `tools/store.py` is the one to edit:
+Sheets and the Art Department (reached through the app at `/sheets` and `/art`), and the eight
+sprint tools (riff, spine, nemesis, canon, forge, station, easel, persona), each on
+127.0.0.1:8101-8108. All run from `tools/compose.yml`, built from this folder:
 
-    scripts/sync_tools.sh          # copy tools/store.py into every tool
-    python -m pytest tests/test_tools.py   # fails if any copy differs
+    docker compose -f tools/compose.yml up -d --build
 
-Run all eight locally, each on its own port (8101-8108), state in `<tool>/data/`:
-
-    docker compose -f tools.compose.yml up -d --build
+None holds an API key or mounts a world. They read worlds and call models through the app
+(`ROOM_URL`, app/routes/gateway.py), on a world's own key: Sheets and Art with
+`sheets/sheets.py`'s `Endpoint`, the sprint tools with `room.py`. The sprint tools share
+`store.py` (their state, plain files in `<tool>/data/`) and `room.py`; each image copies both.

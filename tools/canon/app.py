@@ -3,18 +3,13 @@
 # all and marks each canon rule pass / thin / fail, with receipts. Every run is
 # kept, so the room can watch the canon converge.
 import json
-import os
 import re
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 
-OPENROUTER = "https://openrouter.ai/api/v1"
-CHAT_MODEL = os.getenv("CHAT_MODEL", "openai/gpt-5.6-luna")
 MAX_FILE = 512 * 1024
 CATS = ("story", "research")
 CHECKS = [
@@ -30,6 +25,7 @@ CHECKS = [
 app = FastAPI()
 INDEX = (Path(__file__).parent / "index.html").read_text()
 from store import bucket  # noqa: E402 - the bucket when BUCKET is set (any S3 store), ./data files when not
+import room  # noqa: E402 - model calls go through the app, on a world's key
 
 
 def _json(name, default):
@@ -49,7 +45,8 @@ def _save_canon(c):
 
 
 def _key():
-    return _json("settings.json", {}).get("key", "")
+    """The world whose key pays for the model calls (tools/room.py); "" until one is chosen."""
+    return room.world(bucket)
 
 
 def _name_ok(name):
@@ -65,20 +62,16 @@ def index():
 def canon():
     c = _canon()
     runs = sorted(_json("runs.json", []), key=lambda r: r["ts"], reverse=True)
-    return {"configured": bool(_key()),
+    return {"configured": bool(_key()), "world": _key(), "worlds": room.worlds(),
             "story": [{"name": n, "chars": len(t)} for n, t in sorted(c["story"].items())],
             "research": [{"name": n, "chars": len(t)} for n, t in sorted(c["research"].items())],
             "checks": [{"id": i, "text": t} for i, t in CHECKS],
             "runs": runs[:30]}
 
 
-@app.post("/api/key")
-def set_key(d: dict = Body(...)):
-    k = (d.get("key") or "").strip()
-    if not k:
-        raise HTTPException(400, "paste an OpenRouter key")
-    bucket().blob("settings.json").upload_from_string(json.dumps({"key": k}))
-    return {"ok": True}
+@app.post("/api/world")
+def set_world(d: dict = Body(...)):
+    return room.set_world(bucket, d.get("world"))
 
 
 @app.post("/api/file")
@@ -120,7 +113,7 @@ def del_file(cat: str, name: str):
 def check():
     key = _key()
     if not key:
-        raise HTTPException(400, "no API key set yet - use the API key button")
+        raise HTTPException(400, room.NO_WORLD)
     c = _canon()
     if not c["story"]:
         raise HTTPException(400, "add at least one story file first")
@@ -133,7 +126,7 @@ def check():
             parts.append(f"\n## {n}\n{t[:60000]}")
     material = "\n".join(parts)[:400000]
     rules = "\n".join(f"- id \"{i}\": {t}" for i, t in CHECKS)
-    payload = {"model": CHAT_MODEL, "max_tokens": 900, "temperature": 0.2,
+    payload = {"max_tokens": 900, "temperature": 0.2,
                "messages": [
                    {"role": "system", "content":
                     "You are the continuity editor of a writers' room, checking whether the canon "
@@ -145,17 +138,7 @@ def check():
                     "{\"id\": ..., \"verdict\": ..., \"note\": ...}, one per check, in order."},
                    {"role": "user", "content":
                     f"THE CHECKS:\n{rules}\n\nTHE FILES:{material}"}]}
-    req = urllib.request.Request(
-        f"{OPENROUTER}/chat/completions", data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "HTTP-Referer": "https://github.com/writers-room", "X-Title": "canon"})
-    try:
-        with urllib.request.urlopen(req, timeout=280) as r:
-            result = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise HTTPException(502, f"HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
-    except Exception as e:
-        raise HTTPException(502, str(e))
+    result = room.call(bucket, "chat", payload, "canon", timeout=280)
     text = ((result.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     m = re.search(r"\[.*\]", text, re.S)
     if not m:

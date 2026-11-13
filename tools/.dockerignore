@@ -1,6 +1,8 @@
 # Allow-list for the tools' images (tools/compose.yml builds from here). Each tool's data
 # (<tool>/data, sheets/characters) is mounted at run time, never baked in.
 *
+!store.py
+!room.py
 !sheets/sheets.py
 !sheets/server.py
 !sheets/steps.txt
