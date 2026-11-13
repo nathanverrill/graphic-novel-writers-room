@@ -19,7 +19,8 @@ KNOWN_FAILING = {
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_script(script, tmp_path):
     r = subprocess.run([sys.executable, str(ROOT / "tests" / script)], cwd=ROOT,
-                       env={**os.environ, "PYTHONPATH": str(ROOT), "STATE_DIR": str(tmp_path)},
+                       env={**os.environ, "PYTHONPATH": str(ROOT), "DATA_DIR": str(tmp_path), "STATE_DIR": str(tmp_path / "state"),
+                            "LOGS_DIR": str(tmp_path / "logs"), "DEBUG_DIR": str(tmp_path / "debug")},
                        capture_output=True, text=True, timeout=600)
     if script in KNOWN_FAILING and r.returncode != 0:
         pytest.xfail(KNOWN_FAILING[script])

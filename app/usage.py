@@ -147,12 +147,13 @@ def empty_totals():
 
 def add_to(totals, summary):
     totals["calls"] += 1
-    failed = bool(summary["error"]) or summary["status"] != 200
+    # a drawn page's line (kind "page") has a cost and no tokens, status or error
+    failed = bool(summary.get("error")) or summary.get("status", 200) != 200
     totals["errors"] += failed
-    totals["unpriced_calls"] += summary["cost_usd"] is None and not failed
-    totals["cost_usd"] = round(totals["cost_usd"] + (summary["cost_usd"] or 0), 8)
+    totals["unpriced_calls"] += summary.get("cost_usd") is None and not failed
+    totals["cost_usd"] = round(totals["cost_usd"] + (summary.get("cost_usd") or 0), 8)
     for f in TOKEN_FIELDS:
-        totals[f] += summary[f]
+        totals[f] += summary.get(f) or 0
 
 
 class CallLogger:
