@@ -3,7 +3,6 @@
 # in the bucket so the gallery is everyone's.
 import base64
 import json
-import os
 import time
 import urllib.error
 import urllib.request

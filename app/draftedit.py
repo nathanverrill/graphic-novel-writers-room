@@ -53,7 +53,7 @@ WORKERS = 6
 OUTPUT_TOKENS = 16000
 EDIT_MARKS = ("<<<CHAPTER>>>", "<<<CHANGES>>>", "<<<DOES NOT FIT>>>", "<<<PAGES>>>")
 GROW_MARKS = ("<<<CHAPTER>>>", "<<<ADDED>>>", "<<<PAGES>>>")
-SHEETS_DIR = Path(os.getenv("SHEETS_CHARACTERS") or Path(__file__).resolve().parent.parent / "sheets" / "characters")
+SHEETS_DIR = Path(os.getenv("SHEETS_CHARACTERS") or Path(__file__).resolve().parent.parent / "tools" / "sheets" / "characters")
 TITLES = {"director", "dr", "dr.", "doctor", "mr", "mrs", "ms", "the", "captain", "old", "young"}
 
 

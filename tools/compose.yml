@@ -1,0 +1,95 @@
+# The world builder's tools: Sheets and the Art Department (reached through the app at /sheets
+# and /art), and the eight sprint tools on 127.0.0.1:8101-8108. Joins the `world-builder`
+# network that compose.infra.yml makes; start that first, and the app (compose.yml).
+#
+#   docker compose -f tools/compose.yml up -d --build
+#
+# Sheets and Art read worlds and make images only through the app's API (ROOM_URL), on the
+# world's own key; they hold no key. TOOLS_TOKEN, the same value the app has, is how the app
+# knows them when sign-in is on. The sprint tools keep state as plain files in <tool>/data/
+# (on Cloud Run, in a bucket instead: BUCKET; see tools/README.md).
+name: world-builder-tools
+
+x-tool: &tool
+  restart: unless-stopped
+  env_file: [{path: ../.env, required: false}]
+  environment: {DATA_DIR: /data, PORT: "8080"}
+  networks: [world-builder]
+
+x-room-tool: &room-tool
+  user: "${ROOM_UID:-1000}:${ROOM_GID:-1000}"
+  restart: unless-stopped
+  env_file: [{path: ../.env, required: false}]
+  networks: [world-builder]
+
+services:
+  sheets:                      # the LoRA sheet builder: /sheets on the app's port
+    <<: *room-tool
+    image: ${REGISTRY:-world-builder}/sheets:${APP_TAG:-dev}
+    build:
+      context: .
+      dockerfile: sheets/Dockerfile
+    environment:
+      PREFIX: /sheets
+      ROOM_URL: http://app:8000
+      TOOLS_TOKEN: ${TOOLS_TOKEN:-}
+    volumes:
+      - ./sheets/characters:/app/sheets/characters   # what you build: description, lock, runs, set
+
+  art:                         # the Art Department: style plate, sheets, key frames: /art on the app's port
+    <<: *room-tool
+    image: ${REGISTRY:-world-builder}/art:${APP_TAG:-dev}
+    build:
+      context: .
+      dockerfile: art/Dockerfile
+    environment:
+      PREFIX: /art
+      ROOM_URL: http://app:8000
+      TOOLS_TOKEN: ${TOOLS_TOKEN:-}
+    volumes:
+      - ./art/data:/app/art/data                    # the projects: plates, sheets, every roll
+
+  riff:
+    <<: *tool
+    build: ./riff
+    ports: ["127.0.0.1:8101:8080"]
+    volumes: ["./riff/data:/data"]
+  spine:
+    <<: *tool
+    build: ./spine
+    ports: ["127.0.0.1:8102:8080"]
+    volumes: ["./spine/data:/data"]
+  nemesis:
+    <<: *tool
+    build: ./nemesis
+    ports: ["127.0.0.1:8103:8080"]
+    volumes: ["./nemesis/data:/data"]
+  canon:
+    <<: *tool
+    build: ./canon
+    ports: ["127.0.0.1:8104:8080"]
+    volumes: ["./canon/data:/data"]
+  forge:
+    <<: *tool
+    build: ./forge
+    ports: ["127.0.0.1:8105:8080"]
+    volumes: ["./forge/data:/data"]
+  station:
+    <<: *tool
+    build: ./station
+    ports: ["127.0.0.1:8106:8080"]
+    volumes: ["./station/data:/data"]
+  easel:
+    <<: *tool
+    build: ./easel
+    ports: ["127.0.0.1:8107:8080"]
+    volumes: ["./easel/data:/data"]
+  persona:
+    <<: *tool
+    build: ./persona
+    ports: ["127.0.0.1:8108:8080"]
+    volumes: ["./persona/data:/data"]
+
+networks:
+  world-builder:
+    external: true            # made by compose.infra.yml

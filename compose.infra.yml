@@ -1,0 +1,157 @@
+# The world builder's infrastructure: search, the object store and, with --profile auth, the
+# sign-in in front of everything. Start it first; it makes the Docker network `world-builder`
+# that compose.yml and tools/compose.yml join.
+#
+#   docker compose -f compose.infra.yml up -d                  # search + object store
+#   docker compose -f compose.infra.yml --profile auth up -d   # and Caddy + Keycloak in front
+#
+# With the auth profile, .env carries ROOM_HOST (the name people open, e.g. 34-123-63-255.sslip.io)
+# and the secrets below, made once (openssl rand -hex 16 for the cookie secret, -hex 32 for the rest).
+# Without them the auth services fail to start; the rest of this file doesn't need them:
+#   KC_DB_PASSWORD, KC_ADMIN_PASSWORD, OAUTH2_PROXY_CLIENT_SECRET, OAUTH2_PROXY_COOKIE_SECRET (32 bytes)
+# and the app needs AUTH=keycloak (set in .env; compose.yml passes it on), so it reads the
+# signed-in person's roles: viewer, editor or admin (app/auth.py). People and their roles are
+# added in Keycloak's admin screen, at auth.<ROOM_HOST>/admin, client "world-builder", Roles.
+name: world-builder-infra
+
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.47
+    restart: unless-stopped
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-writers-room}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-writers-room-dev-secret}
+      S3_BUCKET: ${S3_BUCKET:-writers-room}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat > /tmp/s3.json <<EOF
+        {"identities": [{"name": "writers-room",
+          "credentials": [{"accessKey": "$$S3_ACCESS_KEY", "secretKey": "$$S3_SECRET_KEY"}],
+          "actions": ["Admin", "Read", "Write", "List", "Tagging"]}]}
+        EOF
+        exec weed mini -dir=/data -s3.config=/tmp/s3.json -bucket=$$S3_BUCKET
+    volumes:
+      - seaweedfs-data:/data
+    ports:
+      - "127.0.0.1:8333:8333"   # S3 API, for backups and inspection from this machine
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    networks: [world-builder]
+
+  opensearch:                  # the search index: keywords and vectors in one place
+    image: opensearchproject/opensearch:2.19.1
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      DISABLE_SECURITY_PLUGIN: "true"        # bound to this machine and the world-builder network
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    ports:
+      - "127.0.0.1:9200:9200"   # for your own queries and dashboards
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+    networks: [world-builder]
+
+  # ---- sign-in (--profile auth) ----------------------------------------------------------------
+
+  kc-db:
+    profiles: [auth]
+    image: postgres:16.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD:-}
+    volumes:
+      - kc-db:/var/lib/postgresql/data
+    networks: [world-builder]
+
+  keycloak:
+    profiles: [auth]
+    image: quay.io/keycloak/keycloak:26.0.7
+    restart: unless-stopped
+    command: ["start", "--import-realm"]     # the realm, its client and its three roles, made on first start
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://kc-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:-}
+      KC_HOSTNAME: https://auth.${ROOM_HOST:-}
+      KC_HTTP_ENABLED: "true"                # Caddy does HTTPS in front
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-}
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx768m"
+      ROOM_HOST: ${ROOM_HOST:-}                # read by the realm import
+      OAUTH2_PROXY_CLIENT_SECRET: ${OAUTH2_PROXY_CLIENT_SECRET:-}
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    depends_on: [kc-db]
+    networks: [world-builder]
+
+  # the door: Caddy asks it whether a request is signed in; it sends people to Keycloak when not,
+  # and hands the app who they are and their roles (X-Auth-Request-User, -Email, -Groups)
+  oauth2-proxy:
+    profiles: [auth]
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
+    restart: unless-stopped
+    environment:
+      OAUTH2_PROXY_PROVIDER: keycloak-oidc   # the client's roles come through as groups "role:world-builder:<role>"
+      OAUTH2_PROXY_OIDC_ISSUER_URL: https://auth.${ROOM_HOST:-}/realms/${KC_REALM:-world-builder}
+      OAUTH2_PROXY_CLIENT_ID: ${KC_CLIENT:-world-builder}
+      OAUTH2_PROXY_CLIENT_SECRET: ${OAUTH2_PROXY_CLIENT_SECRET:-}
+      OAUTH2_PROXY_COOKIE_SECRET: ${OAUTH2_PROXY_COOKIE_SECRET:-}
+      OAUTH2_PROXY_COOKIE_DOMAINS: .${ROOM_HOST:-}
+      OAUTH2_PROXY_WHITELIST_DOMAINS: .${ROOM_HOST:-}
+      OAUTH2_PROXY_COOKIE_SECURE: "true"
+      OAUTH2_PROXY_COOKIE_EXPIRE: 168h
+      OAUTH2_PROXY_COOKIE_REFRESH: 1h
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*"        # anyone with a login in the realm; their role decides what they can do
+      OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL: "true"
+      OAUTH2_PROXY_CODE_CHALLENGE_METHOD: S256
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_UPSTREAMS: static://202
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+    depends_on: [keycloak]
+    networks: [world-builder]
+
+  caddy:
+    profiles: [auth]
+    image: caddy:2.8.4
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      ROOM_HOST: ${ROOM_HOST:-}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks:
+      world-builder:
+        aliases:
+          - auth.${ROOM_HOST:-}    # oauth2-proxy reaches Keycloak through Caddy's HTTPS, inside the host
+    depends_on: [keycloak, oauth2-proxy]
+
+networks:
+  world-builder:
+    name: world-builder
+
+volumes:
+  seaweedfs-data:
+  opensearch-data:
+  kc-db:
+  caddy-data:

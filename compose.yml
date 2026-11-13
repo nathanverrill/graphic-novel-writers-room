@@ -1,0 +1,91 @@
+# The world builder: the app (API and pages) and the worker (long jobs). One of three compose
+# projects that share the Docker network `world-builder`:
+#
+#   docker compose -f compose.infra.yml up -d            # first: search, object store (+ sign-in)
+#   docker compose up -d                                  # this file: app + worker
+#   docker compose -f tools/compose.yml up -d             # the tools: sheets, art, the sprint tools
+#   docker compose --profile mock up -d                   # also the fake provider: pick "Fake
+#                                                         # provider (mock)" as a world's endpoint
+#
+# Each world sets its model endpoint and key in the website (AI Config), never here. The keys
+# are kept encrypted in ./data/state, locked with WRITERS_ROOM_SECRET from your shell (or
+# WRITERS_ROOM_SECRET_FILE, a Docker secret).
+#
+# Images are tagged ${REGISTRY}/<service>:${APP_TAG}. Locally that is world-builder/app:dev,
+# built here. A deployment sets REGISTRY and APP_TAG (a git commit) and pulls instead. How and
+# where it is deployed is not in this repo: a deployment adds its own compose file beside these.
+#
+# The containers run as ROOM_UID:ROOM_GID (default 1000), so what they write into data/ is yours.
+# A world is plain files in data/worlds/<world>/, bind-mounted with the rest of data/: the work
+# is on your disk, never in git. Back data/ up. An empty data/worlds/ starts with the example.
+name: world-builder
+
+x-room: &room
+  image: ${REGISTRY:-world-builder}/app:${APP_TAG:-dev}
+  user: "${ROOM_UID:-1000}:${ROOM_GID:-1000}"
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment: &room-env
+    JOBS: queue                             # the app queues long jobs; the worker runs them
+    S3_ENDPOINT: http://seaweedfs:8333      # compose.infra.yml
+    S3_BUCKET: ${S3_BUCKET:-writers-room}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:-writers-room}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:-writers-room-dev-secret}
+    OPENSEARCH_URL: http://opensearch:9200  # compose.infra.yml; a localhost line in .env can't override it
+    SEARCH_INDEX: ${SEARCH_INDEX:-writers-room}
+    OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    EMBED_MODEL: ${EMBED_MODEL:-embeddinggemma}
+    WRITERS_ROOM_SECRET: ${WRITERS_ROOM_SECRET:-}   # locks each world's API key: from your shell, never a file here
+    AUTH: ${AUTH:-}                         # "keycloak" behind compose.infra.yml's sign-in (app/auth.py)
+    TOOLS_TOKEN: ${TOOLS_TOKEN:-}           # what the tools show the app (app/auth.py)
+  volumes:              # configuration stays in this folder
+    - ./agents:/app/agents          # one file per agent
+    - ./skills:/app/skills          # each tool's know-how
+    - ./teams:/app/teams            # which agents each tool uses, and the phases
+    - ./data:/app/data              # worlds/, logs/, state/ (jobs, locked keys), debug/
+    - ./pricing.json:/app/pricing.json
+    - ./tools/sheets/characters:/app/tools/sheets/characters:ro   # which characters have a sheet (app/draftedit.py)
+  extra_hosts:
+    - "host.docker.internal:host-gateway"   # reach Ollama / LM Studio on your machine
+  networks: [default, world-builder]
+
+services:
+  app:
+    <<: *room
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-}
+    ports: ["127.0.0.1:${PORT:-8000}:8000"]   # this machine only; compose.infra.yml's Caddy is the door from outside
+    environment:
+      <<: *room-env
+      SHEETS_URL: http://sheets:8001          # /sheets on this port is the sheets container (tools/compose.yml)
+      ART_URL: http://art:8002                # /art on this port is the Art Department's container
+    stop_grace_period: 30s   # time for the final sync
+
+  worker:                    # the same image: rounds, drawing, lettering, locks, whole-book runs
+    <<: *room
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      app:
+        condition: service_healthy            # the app makes data/ and seeds the example world
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys; from app import jobs; sys.exit(0 if jobs.db('SELECT 1', one=True) else 1)"]
+      interval: 30s
+    stop_grace_period: 150s  # app/worker.py waits up to WORKER_GRACE (140 s) for the page at work
+
+  mock:
+    profiles: [mock]
+    image: ${REGISTRY:-world-builder}/app:${APP_TAG:-dev}   # the app's image, another command
+    command: ["python", "tests/mock_openai.py", "8765"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8765), 4)"]
+      interval: 5s
+    environment:
+      MOCK_HOST: 0.0.0.0
+
+networks:
+  world-builder:
+    external: true            # made by compose.infra.yml

@@ -601,7 +601,6 @@ def viz_image(camp: str, kind: str, ts: int):
 def viz_meta(camp: str, kind: str, ts: int):
     camp_ok(camp)
     _viz_ok(kind)
-    b = bucket().blob(f"{camp}/viz/{kind}/{ts}.png")
     for blob in bucket().list_blobs(prefix=f"{camp}/viz/{kind}/{ts}.png"):
         return {"title": (blob.metadata or {}).get("title", kind),
                 "prompt": (blob.metadata or {}).get("prompt", "")}

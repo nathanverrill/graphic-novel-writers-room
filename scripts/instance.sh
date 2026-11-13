@@ -9,5 +9,6 @@ if [ ! -d "instances/$name" ]; then
   cp -R agents "instances/$name/agents"; cp pricing.json "instances/$name/pricing.json"
   echo "instances/$name: made with the first instance's agents and pricing; it starts with the example world"
 fi
-INSTANCE=$name PORT=$port docker compose -p "writers-room-$name" -f docker-compose.yml -f docker-compose.instance.yml up -d --build
+# shares compose.infra.yml (start it first), under its own search index and bucket
+INSTANCE=$name PORT=$port docker compose -p "world-builder-$name" -f compose.yml -f compose.instance.yml up -d --build
 echo "http://localhost:$port"

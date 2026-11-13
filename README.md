@@ -70,7 +70,9 @@ The fastest path, with Docker:
 git clone https://github.com/nathanverrill/graphic-novel-writers-room
 cd graphic-novel-writers-room
 export WRITERS_ROOM_SECRET="<a long random string>"   # locks each world's API key; keep it in your shell profile
-docker compose up -d --build
+docker compose -f compose.infra.yml up -d             # search and the object store (and the network)
+docker compose up -d --build                          # the app and the worker
+docker compose -f tools/compose.yml up -d --build     # the tools: Sheets, Art, the sprint tools (optional)
 # then open a book and set its endpoint and key under "AI Config" (top right)
 ```
 
@@ -500,14 +502,34 @@ Then, in a book's AI Config, set the endpoint to `http://localhost:8765/v1` and 
 ## Docker
 
 ```sh
-cp .env.example .env              # optional tuning; no AI endpoint or key goes here
-docker compose up -d --build      # http://localhost:8000
+cp .env.example .env                                  # optional tuning; no AI endpoint or key goes here
+docker compose -f compose.infra.yml up -d             # first: it makes the world-builder network
+docker compose up -d --build                          # http://localhost:8000
+docker compose -f tools/compose.yml up -d --build     # optional
 ```
 
-`docker compose up -d` brings up five services: the **app**, **SeaweedFS** for the room's data,
-**OpenSearch** for the search index, and the **Sheets** and **Art Department** containers
-(reached as `/sheets` and `/art` on the app's port). Ollama stays on your machine — the app
-reaches it at `host.docker.internal:11434`.
+Three compose projects share one Docker network, `world-builder` (`docker compose ls` shows them):
+
+| File | Project | Services |
+|---|---|---|
+| `compose.infra.yml` | `world-builder-infra` | **SeaweedFS** (the ledger), **OpenSearch** (search); with `--profile auth`, **Caddy**, **Keycloak** and **oauth2-proxy** for sign-in |
+| `compose.yml` | `world-builder` | the **app** (API and pages) and the **worker** (rounds, drawing, lettering, locks, whole-book runs) |
+| `tools/compose.yml` | `world-builder-tools` | **Sheets** and the **Art Department** (reached as `/sheets` and `/art` on the app's port), and the eight sprint tools |
+
+**The worker.** The app answers requests and queues long jobs; the worker (the same image,
+`python -m app.worker`) runs them. Their state (alive or not, stop and pause, a round's events)
+is in `data/state/jobs.sqlite`, so the pages read it the same way wherever a job runs.
+Restarting the app no longer cuts off a round or a page; stopping the worker waits up to
+140 s for the page at work. Without Docker, `JOBS` is `inline` and the app runs jobs itself.
+
+**Sign-in.** `docker compose -f compose.infra.yml --profile auth up -d` puts Caddy (HTTPS) and
+Keycloak in front of the app; set `ROOM_HOST`, the secrets listed at the top of
+`compose.infra.yml`, and `AUTH=keycloak` in `.env`. Each person gets a role in Keycloak
+(client `world-builder`): **viewer** reads, **editor** works on worlds, **admin** also opens
+each world's AI Config. Without `AUTH`, everyone who reaches the app (bound to 127.0.0.1) is
+an admin.
+
+Ollama stays on your machine — the app reaches it at `host.docker.internal:11434`.
 
 **Configuration** — `agents/` (with its skills and tools) and `pricing.json` — is mounted from
 this folder, so you edit it in place, and a saved file is reindexed about a second later.
@@ -545,7 +567,7 @@ After changing `.env`, run `docker compose up -d` again to apply it.
 
 If another stack on your machine already holds a port (8000 for the app, 8333 for SeaweedFS,
 9200 for OpenSearch), start the room with a compose override instead of editing
-`docker-compose.yml` — for example, the app alone on 8010 with the object store off:
+`compose.yml` — for example, the app alone on 8010 with the object store off:
 
 ```yaml
 # override.yml
@@ -558,17 +580,18 @@ services:
 ```
 
 ```sh
-docker compose -f docker-compose.yml -f override.yml up -d --no-deps app
+docker compose -f compose.yml -f override.yml up -d --no-deps app
 ```
 
 Another independent instance of the whole room — its own campaigns, agents and index — is
-`scripts/instance.sh <name> <port>` (see `docker-compose.instance.yml`).
+`scripts/instance.sh <name> <port>` (see `compose.instance.yml`). Instances share the infra
+project, each under its own search index and bucket.
 
 ## Deploying it
 
 This repo has no cloud code and no cloud settings. It builds images (CI pushes them to
-`ghcr.io/<repo>/<service>:<commit>` on `main`), and `docker-compose.yml` is the whole stack. A
-deployment adds its own compose file beside it and sets what it needs through env: where the
+`ghcr.io/<repo>/<service>:<commit>` on `main`), and the three compose files are the whole stack. A
+deployment adds its own compose file beside them and sets what it needs through env: where the
 images come from (`REGISTRY`, `APP_TAG`), where the data and keys live (`CAMPAIGNS_DIR`,
 `SECRETS_PATH`, `ROOM_UID`), the sprint tools' links (`TOOL_URLS`), and so on — every setting is
 listed in `app/config.py` and shown, keys masked, at `/healthz`.
@@ -587,14 +610,14 @@ dropping files into a campaign's `input/` (a world's `input/` holds what was exp
 
 | Folder | App | What it is |
 |---|---|---|
-| `easel/` | **Easel** | image chat: every prompt drawn by GPT Image 2.5 Sunburst via OpenRouter, iterate by reference, everything kept in a shared gallery |
-| `forge/` | **Forge** | a character in seven answers — why, incentive, motive, weakness, change, return — on a hero's-journey wheel with a completion checklist |
-| `spine/` | **Spine** | a story on the Seven-Point structure, asked in sprint order (ends first, the choice last), drawn as the wall |
-| `station/` | **Station** | a hard-SF Antarctic facility under the 80/15/5 rule, drawn as a station map of hub and modules |
-| `nemesis/` | **Nemesis** | the antagonist and existential threat — and the convergence: who comes together and what each brings |
-| `persona/` | **Persona** | one character bot built by everyone: `.md` knowledge files, a face, a voice tuned take by take with parallel retakes and a version strip |
-| `canon/` | **Canon** | story files and research files on two shelves, and seven checks a model run marks pass / thin / fail with receipts |
-| `riff/` | **Riff** | the brainstorming room after the writers' room: chat with a campaign's material as draft, accept suggestions into a refinements layer (the newest canon), fold them back into the drafts with one synthesis click, compile everything to one canon file, and visualize it — infographics, story beats, wordless pages |
+| `tools/easel/` | **Easel** | image chat: every prompt drawn by GPT Image 2.5 Sunburst via OpenRouter, iterate by reference, everything kept in a shared gallery |
+| `tools/forge/` | **Forge** | a character in seven answers — why, incentive, motive, weakness, change, return — on a hero's-journey wheel with a completion checklist |
+| `tools/spine/` | **Spine** | a story on the Seven-Point structure, asked in sprint order (ends first, the choice last), drawn as the wall |
+| `tools/station/` | **Station** | a hard-SF Antarctic facility under the 80/15/5 rule, drawn as a station map of hub and modules |
+| `tools/nemesis/` | **Nemesis** | the antagonist and existential threat — and the convergence: who comes together and what each brings |
+| `tools/persona/` | **Persona** | one character bot built by everyone: `.md` knowledge files, a face, a voice tuned take by take with parallel retakes and a version strip |
+| `tools/canon/` | **Canon** | story files and research files on two shelves, and seven checks a model run marks pass / thin / fail with receipts |
+| `tools/riff/` | **Riff** | the brainstorming room after the writers' room: chat with a campaign's material as draft, accept suggestions into a refinements layer (the newest canon), fold them back into the drafts with one synthesis click, compile everything to one canon file, and visualize it — infographics, story beats, wordless pages |
 
 Shared conventions across Forge, Spine, Station and Nemesis: one question at a time with a big
 answer box, a live "how it plays out" line, ✨ AI ideas (three concise options plus your own
@@ -629,7 +652,7 @@ BUCKET=tools S3_ENDPOINT=http://localhost:8333 AWS_ACCESS_KEY_ID=writers-room \
   AWS_SECRET_ACCESS_KEY=<S3_SECRET_KEY> .venv/bin/uvicorn app:app --port 8080
 ```
 
-All eight at once, each on its own port (8101–8108): `docker compose -f tools.compose.yml up -d --build`.
+All eight at once, each on its own port (8101–8108): `docker compose -f tools/compose.yml up -d --build`.
 
 ## Layout sketch
 
@@ -868,7 +891,7 @@ is named in every page packet as the reference to attach. Its words are locked: 
 and the writer are told them, and the gate sends a script that drops or changes one back to the
 writer. Its layout is that page's. The production room shows the key art on its page.
 
-**The Art Department** (`/art`, `art/server.py`, its own container) is the simple way to lock a book's visuals,
+**The Art Department** (`/art`, `tools/art/server.py`, its own container) is the simple way to lock a book's visuals,
 starting fresh. Make a project, upload a reference image or two, and roll the **style plate**:
 each candidate is a whole plate - wide shot, two-shot, lit close-up, detail, a palette strip and
 material swatches, no text. Keep one per model. Then add characters (a name, a description, a

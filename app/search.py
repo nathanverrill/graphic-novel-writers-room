@@ -27,7 +27,7 @@ from collections import Counter
 from . import projects
 from .config import WORLDS_DIR, env
 
-INDEX = "writers-room"
+INDEX = env("SEARCH_INDEX") or "writers-room"   # one per instance when instances share OpenSearch
 _CORPUS = {"df": Counter(), "docs": 0}   # word counts from the last full pass
 DIMS = 768                      # embeddinggemma
 PIPELINE = "writers-room-hybrid"

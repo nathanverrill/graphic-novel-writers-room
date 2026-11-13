@@ -1,0 +1,22 @@
+# Allow-list for the tools' images (tools/compose.yml builds from here). Each tool's data
+# (<tool>/data, sheets/characters) is mounted at run time, never baked in.
+*
+!sheets/sheets.py
+!sheets/server.py
+!sheets/steps.txt
+!sheets/steps-place.txt
+!sheets/README.md
+!art/server.py
+!art/art.html
+!riff/
+!spine/
+!nemesis/
+!canon/
+!forge/
+!station/
+!easel/
+!persona/
+**/data
+**/__pycache__
+**/*.pyc
+**/.DS_Store

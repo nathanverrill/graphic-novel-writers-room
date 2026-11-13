@@ -1,7 +1,7 @@
 # Start strict on what breaks code (pyflakes, syntax), loose on style; tighten over time.
 target-version = "py312"
 line-length = 120
-extend-exclude = ["instances", "campaigns", "backups", "art/data", "*/data"]
+extend-exclude = ["instances", "campaigns", "backups", "tools/art/data", "*/data", "tools/*/data"]
 
 [lint]
 select = ["F", "E9"]

@@ -1,0 +1,33 @@
+# Another independent instance of the app on another port, with its own copies of everything
+# it writes. Nothing it does touches the first instance's files. It shares compose.infra.yml's
+# search and object store, under its own index and bucket.
+#
+#   INSTANCE=two PORT=8010 docker compose -p world-builder-two \
+#       -f compose.yml -f compose.instance.yml up -d --build
+#
+# Its data lives in instances/<INSTANCE>/ (data/, agents, pricing.json, sheets-characters). Make
+# that folder first, copied from the first instance or empty. Each world's API key is in the
+# instance's own data/state/, set in its website.
+services:
+  app:
+    volumes: !override
+      - ./instances/${INSTANCE:-two}/agents:/app/agents
+      - ./skills:/app/skills
+      - ./teams:/app/teams
+      - ./instances/${INSTANCE:-two}/data:/app/data
+      - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
+      - ./instances/${INSTANCE:-two}/sheets-characters:/app/tools/sheets/characters:ro
+    environment:
+      S3_BUCKET: world-builder-${INSTANCE:-two}
+      SEARCH_INDEX: world-builder-${INSTANCE:-two}
+  worker:
+    volumes: !override
+      - ./instances/${INSTANCE:-two}/agents:/app/agents
+      - ./skills:/app/skills
+      - ./teams:/app/teams
+      - ./instances/${INSTANCE:-two}/data:/app/data
+      - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
+      - ./instances/${INSTANCE:-two}/sheets-characters:/app/tools/sheets/characters:ro
+    environment:
+      S3_BUCKET: world-builder-${INSTANCE:-two}
+      SEARCH_INDEX: world-builder-${INSTANCE:-two}

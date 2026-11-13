@@ -1,0 +1,63 @@
+{
+  "realm": "world-builder",
+  "displayName": "World Builder",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": false,
+  "rememberMe": true,
+  "bruteForceProtected": true,
+  "clients": [
+    {
+      "clientId": "world-builder",
+      "name": "World Builder",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OAUTH2_PROXY_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://${ROOM_HOST}/oauth2/callback"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "world-builder",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "roles": {
+    "client": {
+      "world-builder": [
+        {
+          "name": "viewer",
+          "description": "Reads every world: its bible, comic and backstage. Changes nothing."
+        },
+        {
+          "name": "editor",
+          "description": "Works on worlds: writes, runs the room, draws and letters. Not AI Config."
+        },
+        {
+          "name": "admin",
+          "description": "Everything, including each world's AI Config (endpoint, key, models)."
+        }
+      ]
+    }
+  }
+}

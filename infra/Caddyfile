@@ -1,0 +1,37 @@
+# HTTPS, with Keycloak sign-in in front of the app (compose.infra.yml, --profile auth).
+# The app (compose.yml) is reached as app:8000 on the world-builder network. The tools are
+# reached through the app (/sheets, /art), so they are behind the same sign-in.
+
+(signed_in) {
+	handle /oauth2/* {
+		reverse_proxy oauth2-proxy:4180 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Uri {uri}
+		}
+	}
+	handle {
+		# nobody outside sets who they are, or poses as a tool: only oauth2-proxy's answer counts
+		request_header -X-Auth-Request-User
+		request_header -X-Auth-Request-Email
+		request_header -X-Auth-Request-Groups
+		request_header -X-Tools-Token
+		forward_auth oauth2-proxy:4180 {
+			uri /oauth2/auth
+			header_up X-Real-IP {remote_host}
+			copy_headers X-Auth-Request-User X-Auth-Request-Email X-Auth-Request-Groups
+			@out status 401
+			handle_response @out {
+				redir * /oauth2/sign_in?rd={scheme}://{host}{uri}
+			}
+		}
+		reverse_proxy {args[0]}
+	}
+}
+
+{$ROOM_HOST} {
+	import signed_in app:8000
+}
+
+auth.{$ROOM_HOST} {
+	reverse_proxy keycloak:8080
+}
