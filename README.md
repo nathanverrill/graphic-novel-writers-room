@@ -592,8 +592,8 @@ project, each under its own search index and bucket.
 This repo has no cloud code and no cloud settings. It builds images (CI pushes them to
 `ghcr.io/<repo>/<service>:<commit>` on `main`), and the three compose files are the whole stack. A
 deployment adds its own compose file beside them and sets what it needs through env: where the
-images come from (`REGISTRY`, `APP_TAG`), where the data and keys live (`CAMPAIGNS_DIR`,
-`SECRETS_PATH`, `ROOM_UID`), the sprint tools' links (`TOOL_URLS`), and so on — every setting is
+images come from (`REGISTRY`, `APP_TAG`), who the containers run as (`ROOM_UID`),
+sign-in (`AUTH`, `ROOM_HOST`), the sprint tools' links (`TOOL_URLS`), and so on — every setting is
 listed in `app/config.py` and shown, keys masked, at `/healthz`.
 
 How the room runs on a particular cloud lives in a separate repo, `writers-room-deploy`: the

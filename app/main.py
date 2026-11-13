@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import auth, mcp, objectstore, projects, search
 from .routes import agents as agents_routes
-from .routes import ai, bible, easy, evals, pages, runs, screens, versions, worlds
+from .routes import ai, bible, easy, evals, gateway, pages, runs, screens, versions, worlds
 from .routes import lettering as lettering_routes
 from .routes import render as render_routes
 from .routes import riff as riff_routes
@@ -103,6 +103,7 @@ def healthz():
 app.include_router(screens.router)
 app.include_router(pages.router)
 app.include_router(ai.router)
+app.include_router(gateway.router)
 app.include_router(agents_routes.router)
 app.include_router(worlds.router)
 app.include_router(versions.router)

@@ -22,12 +22,13 @@ A subject, a character or a place, is a folder:
       set/              the picks: NN-name.png and NN-name.txt (the caption), ready to train on
       lineage.jsonl     one line per candidate: step, model, prompt, parent, picked or not
 
-Run:   python3 sheets/sheets.py ada
-       python3 sheets/sheets.py ada --models openai/gpt-image-2.5-sunburst,openai/gpt-image-2 --each 2
-       python3 sheets/sheets.py ada --step face-angry        # redo one step
-       python3 sheets/sheets.py ada --dry                    # no model: fakes candidates, to see the flow
+Run:   python3 tools/sheets/sheets.py ada --world avalanche
+       python3 tools/sheets/sheets.py ada --world avalanche --models openai/gpt-image-2.5-sunburst,openai/gpt-image-2 --each 2
+       python3 tools/sheets/sheets.py ada --world avalanche --step face-angry   # redo one step
+       python3 tools/sheets/sheets.py ada --dry              # no model: fakes candidates, to see the flow
 
-Key: OPENROUTER_API_KEY, or the OpenRouter key saved by the room in secrets/keys.json.
+Images: made through the app (ROOM_URL, default http://127.0.0.1:8000) on the world's own key,
+set in its AI Config; this holds no key. With sign-in on, TOOLS_TOKEN is shown to the app.
 Only the standard library. The contact sheet is an HTML file opened in your browser; you
 answer in the terminal: a number to keep, r to redo the step, s to skip it, q to stop.
 """
@@ -43,12 +44,13 @@ import shutil
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OPENROUTER = "https://openrouter.ai/api/v1"
+ROOM_URL = (os.getenv("ROOM_URL") or "http://127.0.0.1:8000").rstrip("/")   # the app: images go through it
 DEFAULT_MODELS = ["openai/gpt-image-2", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst",
                   "microsoft/mai-image-2.6-flash"]
 # Never offered, whatever OpenRouter lists: a trailing "/" or "-" is a prefix. Design and vector
@@ -66,24 +68,39 @@ EXCLUDED = ["recraft/", "inclusionai/", "sourceful/", "krea/",
 def excluded(model):
     return any(model.startswith(x) if x.endswith(("/", "-")) else model == x for x in EXCLUDED)
 TIMEOUT = 300
-SECRETS = HERE.parent / "secrets" / "keys.json"     # where the room saves provider keys
 
 
-# ---- the key -----------------------------------------------------------------------------
+# ---- where images are made: the app, on a world's key -------------------------------------------
 
-def api_key():
-    key = os.getenv("OPENROUTER_API_KEY")
-    if key:
-        return key
-    saved = SECRETS
-    if saved.exists():
-        try:
-            key = json.loads(saved.read_text()).get(OPENROUTER)
-        except ValueError:
-            key = None
-        if key:
-            return key
-    sys.exit("No OpenRouter key: set OPENROUTER_API_KEY, or save one in the room (secrets/keys.json).")
+class Endpoint:
+    """A world's way to the image models: the app's gateway (app/routes/gateway.py), which uses
+    the world's endpoint and key. Passed where a bare key used to go."""
+    def __init__(self, world):
+        self.world = world
+        self.base = f"{ROOM_URL}/api/worlds/{urllib.parse.quote(world)}/ai"
+
+    def __bool__(self):
+        return bool(self.world)
+
+    def headers(self, title="sheets"):
+        h = {"Content-Type": "application/json", "X-Title": title}
+        if os.getenv("TOOLS_TOKEN"):
+            h["X-Tools-Token"] = os.environ["TOOLS_TOKEN"]
+        return h
+
+
+def api_key(world=None):
+    """The Endpoint for a world. No world, no images: the world's AI Config pays for them."""
+    if not world:
+        raise RuntimeError("choose a world first: images are made on its key (its AI Config, in the app)")
+    return Endpoint(world)
+
+
+def room_get(path):
+    """GET a JSON path from the app, as a tool."""
+    req = urllib.request.Request(f"{ROOM_URL}{path}", headers=Endpoint("x").headers())
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
 
 
 # ---- the character folder ------------------------------------------------------------------
@@ -161,9 +178,7 @@ def generate(model, prompt, parent, out_stem, key):
     payload = {"model": model, "prompt": prompt}
     if refs_of(parent):
         payload["input_references"] = [{"type": "image_url", "image_url": {"url": data_url(r)}} for r in refs_of(parent)]
-    req = urllib.request.Request(f"{OPENROUTER}/images", data=json.dumps(payload).encode(),
-                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                                          "HTTP-Referer": "https://github.com/writers-room", "X-Title": "sheets"})
+    req = urllib.request.Request(f"{key.base}/images", data=json.dumps(payload).encode(), headers=key.headers())
     for attempt in (1, 2):
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
@@ -377,7 +392,8 @@ def run_step(char, n, step, instruction, parent_name, models, each, gen, key, op
 def main():
     ap = argparse.ArgumentParser(description="Build a LoRA training set for one character, step by step.")
     ap.add_argument("character", help="folder under sheets/, e.g. ada (a place: put `place` in its kind.txt)")
-    ap.add_argument("--models", default=",".join(DEFAULT_MODELS), help="comma-separated OpenRouter image models")
+    ap.add_argument("--world", help="the world whose key pays for the images (its AI Config, in the app)")
+    ap.add_argument("--models", default=",".join(DEFAULT_MODELS), help="comma-separated image models")
     ap.add_argument("--each", type=int, default=2, help="candidates per model per step")
     ap.add_argument("--step", help="run only this step (redo it)")
     ap.add_argument("--trigger", help="the caption's trigger word (default: from the folder name)")
@@ -387,7 +403,10 @@ def main():
 
     char = Character(HERE / args.character if not Path(args.character).is_dir() else args.character, args.trigger)
     models = [m.strip() for m in args.models.split(",") if m.strip()]
-    gen, key = (fake, "") if args.dry else (generate, api_key())
+    try:
+        gen, key = (fake, "") if args.dry else (generate, api_key(args.world))
+    except RuntimeError as e:
+        sys.exit(str(e))
     char.last_pick = char.lock
     print(f"{char.name}: {len(char.steps)} steps, trigger word {char.trigger!r}, models {', '.join(models)}"
           + (" (dry run)" if args.dry else ""))

@@ -35,8 +35,8 @@ open that step.
 from three models), click the closest, say what is off, **Roll again from the pick**, until
 one is right, then **Keep** (or **Lock**). Kept steps say so and point to the next. Every roll
 is kept under `runs/<stage>/rN/`; what you keep lands in `sheets/characters/<name>/set/`
-with a caption. The worlds folder (data/worlds) is mounted read only; the OpenRouter key comes from
-the room's `secrets/keys.json`.
+with a caption. The worlds come from the app (`GET /api/worlds/<w>/canon`), and the images are
+made through it on the chosen world's own key (its AI Config); Sheets holds no key.
 
 ## A lock from a reference image
 
@@ -100,7 +100,7 @@ python3 sheets/sheets.py ada
 ```
 
 Each step sends the parent image and the instruction to two or three image models at once
-(OpenRouter; the key from `OPENROUTER_API_KEY` or the room's `secrets/keys.json`). A contact
+(through the app at `ROOM_URL`, on the key of the world given with `--world`). A contact
 sheet opens in your browser; you type the number to keep in the terminal, `r` to redo the
 step, `s` to skip, `q` to stop. Run it again later and it carries on from the first step
 without a pick. `--step face-angry` redoes one step.

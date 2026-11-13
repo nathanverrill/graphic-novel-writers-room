@@ -46,9 +46,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(Path(os.getenv("SHEETS_CODE") or HERE.parent / "sheets")))
-import sheets as core                                   # noqa: E402
-if os.getenv("SECRETS_FILE"):
-    core.SECRETS = Path(os.getenv("SECRETS_FILE"))
+import sheets as core                                   # noqa: E402 - and its way to the app (core.api_key)
 
 DATA = Path(os.getenv("ART_DIR") or HERE / "data").resolve()
 PORT = int(os.getenv("PORT") or 8002)
@@ -269,6 +267,10 @@ def roll(p, target, models, each, notes):
     plan = [(m, references(p, target, m)) for m in models]        # fails early if a plate is missing
     if target == "style" and not plan[0][1]:
         raise ValueError("add a reference image first")
+    try:        # the project's world pays: the app makes the images on its key (its AI Config)
+        key = "" if DRY else core.api_key(meta(p).get("campaign"))
+    except RuntimeError:
+        raise ValueError("link this project to a world first: its key makes the images") from None
     with _lock:
         n = len(list((d / "rolls").glob("r*"))) + 1 if (d / "rolls").is_dir() else 1
         folder = d / "rolls" / f"r{n}"
@@ -277,7 +279,6 @@ def roll(p, target, models, each, notes):
                   "status": "rolling", "candidates": [], "errors": [],
                   "refs": {m: [f"{w}: {rel(p, f)}" for w, f in refs] for m, refs in plan}}      # what each model was shown
         (folder / "roll.json").write_text(json.dumps(record, indent=1))
-    key = "" if DRY else core.api_key()
     gen = core.fake if DRY else core.generate
 
     def one(model, refs, i):

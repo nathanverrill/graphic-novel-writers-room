@@ -283,6 +283,22 @@ Deploy files stay in `~/writers-room-deploy`.
    (git history). Not done: one look — the Comic tab (the Studio) keeps its dark style, and the
    backstage desks keep theirs under the new bar; minecraft/video tabs wait for those tools.
 5. **Worker, three compose projects, Keycloak (8, 9, 13).**
+   **Done 2026-11-13** on branch `world-builder`. Worker: `app/worker.py` (`python -m app.worker`,
+   the app's image) runs long jobs when `JOBS=queue`; starts marked `@jobs.in_worker` are queued
+   by the app, and a job's state (alive by heartbeat, stop and pause flags, a round's events) is
+   in `data/state/jobs.sqlite`, read the same way by both. `JOBS=inline` (default, no Docker)
+   runs them in the app. Compose: `compose.infra.yml` (world-builder-infra: SeaweedFS,
+   OpenSearch; `--profile auth` adds Caddy, Keycloak, oauth2-proxy; makes the `world-builder`
+   network), `compose.yml` (world-builder: app, worker), `tools/compose.yml`
+   (world-builder-tools); the tools moved to `tools/<tool>/`. Roles: `app/auth.py` with
+   `AUTH=keycloak` reads oauth2-proxy's headers: viewer (GET only), editor, admin (AI Config);
+   the tools come in with `TOOLS_TOKEN`. Sheets and Art read worlds through
+   `GET /api/worlds/<w>/canon` and make images through `POST /api/worlds/<w>/ai/images` on the
+   world's key; they mount no world and hold no key. Not done: the eight sprint tools keep
+   their pasted keys, because they also run alone on Cloud Run, where there is no app; nothing
+   ran in Docker here (Docker was off), CI brings the three projects up. For the VM: its
+   Keycloak realm (`writers-room`) needs the three client roles, and its Caddyfile must copy
+   `X-Auth-Request-Groups` and strip the identity headers, as `infra/Caddyfile` does.
 6. **Rename the repo (11).**
 7. **The art check for drawn-in words (10)** can go at any point.
 

@@ -6,7 +6,8 @@
 Same folders as the command line (sheets/<character>/...), so the two can be mixed. A subject
 is a character or a place (kind.txt). The page can also read markdown from the worlds
 folder - a character's section of characters.md, a place's section of world.md - to fill in
-the description. Standard library only; one thread per request, and the
+the description. The worlds and their images come through the app (ROOM_URL): it hands over each
+world's canon, and makes the images on the world's own key. Standard library only; one thread per request, and the
 generation of a step runs in a thread of its own while the page polls."""
 import base64
 import json
@@ -15,6 +16,7 @@ import os
 import re
 import sys
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,11 +24,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sheets as core                                  # noqa: E402
-if os.getenv("SECRETS_FILE"):
-    core.SECRETS = Path(os.getenv("SECRETS_FILE"))
 
 ROOT = Path(os.getenv("SHEETS_DIR") or core.HERE).resolve()            # where the characters live
-MD_ROOTS = [Path(p).resolve() for p in (os.getenv("MD_DIRS") or str(core.HERE.parent / "data" / "worlds")).split(":") if p]
+# each world's canon, as the app last handed it over (mirror()): read here, written nowhere else
+CANON = Path(os.getenv("CANON_DIR") or Path(__import__("tempfile").gettempdir()) / "sheets-canon").resolve()
+MD_ROOTS = [CANON]
+WORLD_FILE = ROOT / "_world.txt"     # the world chosen on the page: its key makes the images
 PORT = int(os.getenv("PORT") or 8001)
 PREFIX = (os.getenv("PREFIX") or "").rstrip("/")     # "/sheets" when the room's app proxies to us
 DRY = bool(os.getenv("SHEETS_DRY"))
@@ -69,10 +72,48 @@ def save_stage(d, stage_id, st):
     f.write_text(json.dumps(st, indent=1))
 
 
+def world():
+    """The world chosen on the page, or None."""
+    return (WORLD_FILE.read_text().strip() or None) if WORLD_FILE.exists() else None
+
+
+def choose(name):
+    ROOT.mkdir(parents=True, exist_ok=True)
+    if name != world():
+        WORLD_FILE.write_text(name + "\n")
+        _catalog["t"] = 0               # its endpoint may offer other models
+
+
+def key():
+    """The chosen world's Endpoint (sheets.py): the app makes the images on that world's key."""
+    try:
+        return core.api_key(world())
+    except RuntimeError as e:           # shown on the page
+        raise ValueError(str(e)) from None
+
+
+def mirror(name):
+    """The world's canon, fetched from the app into CANON/<world>/; returns that folder."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name or ""):
+        raise FileNotFoundError(name)
+    files = core.room_get(f"/api/worlds/{urllib.parse.quote(name)}/canon")["files"]
+    d = CANON / name
+    if d.is_dir():
+        import shutil
+        shutil.rmtree(d)
+    for f in files.values():
+        p = (CANON / f["path"]).resolve()
+        if d not in p.parents:
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f["text"])
+    return d
+
+
 def style_text():
-    """The book's visual direction, if a brief is in reach: the first campaign's brief.md."""
+    """The book's visual direction, if a brief is in reach: the chosen world's brief.md."""
     for root in MD_ROOTS:
-        for b in sorted(root.glob("*/comic/brief.md")) if root.is_dir() else []:
+        for b in sorted(root.glob(f"{world() or '*'}/comic/brief.md")) if root.is_dir() else []:
             m = re.search(r"^#+[^\n]*\b(visual|style|look)\b[^\n]*\n(.*?)(?=^#|\Z)", b.read_text(), re.S | re.M | re.I)
             if m:
                 return " ".join(m.group(2).split())[:600]
@@ -200,7 +241,7 @@ def roll(name, stage_id, notes, models, each, base=None, batch=False, variants=N
     st = stage_state(d, stage_id)
     k = len(st["rounds"]) + 1
     folder = d / "runs" / stage_id / f"r{k}"
-    key = "" if DRY else core.api_key()
+    key_ = "" if DRY else key()
     gen = core.fake if DRY else core.generate
     with _lock:
         if _running.get((name, stage_id), {}).get("status") == "running":
@@ -226,7 +267,7 @@ def roll(name, stage_id, notes, models, each, base=None, batch=False, variants=N
 
     def work():
         try:
-            _, cands, errors = core.make_candidates(char, n, title, instruction, parent, models, each, gen, key,
+            _, cands, errors = core.make_candidates(char, n, title, instruction, parent, models, each, gen, key_,
                                                     say=lambda m: None, folder=folder, prompt=prompt, on_candidate=landed,
                                                     variants=plan)
             if (name, stage_id) in _stop:
@@ -382,18 +423,15 @@ def allowed(models):
 
 
 def catalog():
-    """Image models that take a reference image, from OpenRouter (cached an hour); the good
-    ones first. Without a key, the good ones alone."""
+    """Image models that take a reference image, from the chosen world's endpoint (cached an
+    hour); the good ones first. Without a world, the good ones alone."""
     import time as _t
     if _t.time() - _catalog["t"] < 3600 and _catalog["models"]:
         return _catalog["models"]
     ids = []
     try:
-        key = core.api_key() if not DRY else None
-        if key:
-            req = urllib.request.Request(f"{core.OPENROUTER}/images/models", headers={"Authorization": f"Bearer {key}"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                data = json.load(r).get("data", [])
+        if world() and not DRY:
+            data = core.room_get(f"/api/worlds/{urllib.parse.quote(world())}/ai/image-models").get("data", [])
             ids = [m["id"] for m in data if (m.get("supported_parameters") or {}).get("input_references")]
     except (SystemExit, Exception):        # noqa: BLE001 - the page still works without the catalog
         ids = []
@@ -495,12 +533,15 @@ def status(name):
 
 
 def campaigns():
-    """The campaign folders under the markdown roots that have a characters.md or a world.md."""
+    """The app's worlds that have a characters.md or a world.md, each mirrored here."""
     out = []
-    for root in MD_ROOTS:
-        for d in sorted(root.iterdir()) if root.is_dir() else []:
-            if d.is_dir() and not d.name.startswith(("_", ".")) and (room_file(d, "characters.md") or room_file(d, "world.md")):
-                out.append(d.name)
+    for name in core.room_get("/api/projects").get("projects", []):
+        try:
+            d = mirror(name)
+        except (OSError, ValueError):       # one world the app can't hand over doesn't hide the rest
+            continue
+        if room_file(d, "characters.md") or room_file(d, "world.md"):
+            out.append(name)
     return out
 
 
@@ -512,18 +553,18 @@ def room_file(d, name):
     return None
 
 
-def subjects(campaign):
+def subjects(campaign, use=False):
     """The campaign's characters (from characters.md) and places (from world.md), each with
     the text that becomes its description."""
-    d = next((r / campaign for r in MD_ROOTS if (r / campaign).is_dir()), None)
-    if d is None:
-        raise FileNotFoundError(campaign)
+    d = mirror(campaign)
+    if use:
+        choose(campaign)                    # picked on this page: its key makes the images
     people, world, story = room_file(d, "characters.md"), room_file(d, "world.md"), room_file(d, "story.md")
     if not people and not world:
         raise FileNotFoundError(f"{campaign} has no characters.md or world.md")
     rel = lambda f: str(f.relative_to(f.parents[2])) if f else None
     where = places(world) if world else []
-    return {"campaign": campaign, "file": rel(people), "characters": cast(people) if people else [],
+    return {"campaign": campaign, "world": campaign, "file": rel(people), "characters": cast(people) if people else [],
             "hard_sf": bool(world and "80/15/5" in world.read_text()),      # the world declares the rule: places start with it
             "world_file": rel(world), "places": where,
             "story_file": rel(story), "scenes": scenes(story, where) if story else [],
@@ -767,7 +808,7 @@ dialog .sec{padding:.4rem .5rem;border-bottom:1px solid var(--line);cursor:point
 dialog .sec small{color:var(--muted);display:block;white-space:pre-wrap;max-height:4.5em;overflow:hidden}
 </style>
 <header><h1>Sheets</h1>
-  <label class="hint">campaign <select id="camp"></select></label>
+  <label class="hint" title="The world whose canon fills the description, and whose key (its AI Config) makes the images">world <select id="camp"></select></label>
   <label class="hint">character, scene or place <select id="cast"><option value="">choose…</option></select></label>
   <button id="make" class="go">Start</button>
   <span class="hint">· open</span><select id="who"></select>
@@ -878,7 +919,7 @@ async function listWho() {
 }
 async function listCampaigns() {
   const { campaigns } = await api("/api/campaigns");
-  $("#camp").innerHTML = campaigns.map((c) => `<option ${c === localStorage.getItem("sheets-camp") ? "selected" : ""}>${esc(c)}</option>`).join("") || `<option value="">(no campaign with a characters.md)</option>`;
+  $("#camp").innerHTML = campaigns.map((c) => `<option ${c === localStorage.getItem("sheets-camp") ? "selected" : ""}>${esc(c)}</option>`).join("") || `<option value="">(no world with a characters.md)</option>`;
   await listCast();
 }
 async function listCast() {
@@ -887,7 +928,7 @@ async function listCast() {
   if (!camp) return;
   localStorage.setItem("sheets-camp", camp);
   try {
-    castData = await api(`/api/campaigns/${encodeURIComponent(camp)}`);
+    castData = await api(`/api/campaigns/${encodeURIComponent(camp)}?use=1`);
     const group = (label, list, k) => list.length ? `<optgroup label="${label}">${list.map((c, i) => `<option value="${k}${i}">${esc(c.name)}</option>`).join("")}</optgroup>` : "";
     $("#cast").innerHTML = `<option value="">choose…</option>` + group("characters", castData.characters, "c") + group("scenes, from the story", castData.scenes || [], "s") + group("places, from the world", castData.places, "p");
   } catch (err) { $("#top-hint").textContent = err.message; }
@@ -913,7 +954,7 @@ setInterval(() => {
   document.querySelectorAll(".elapsed[data-since]").forEach((el) => { const t = +el.dataset.since; if (t) el.textContent = `working ${secs(now - t)}`; });
 }, 1000);
 async function load(force) {
-  if (!who) { $("#work").innerHTML = `<p class="hint">Choose a campaign and a character, then Start.</p>`; return; }
+  if (!who) { $("#work").innerHTML = `<p class="hint">Choose a world and a character, then Start.</p>`; return; }
   st = await api(`/api/characters/${who}`);
   const key = JSON.stringify([st.stages, st.set, st.lock, st.lock_v, current, st.batch, st.done, st.plate]);
   if (force || key !== lastDrawn) { lastDrawn = key; draw(); }
@@ -1220,7 +1261,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/campaigns":
                 self.send_json({"campaigns": campaigns()})
             elif url.path.startswith("/api/campaigns/"):
-                self.send_json(subjects(urllib.parse.unquote(url.path.split("/")[3])))
+                self.send_json(subjects(urllib.parse.unquote(url.path.split("/")[3]), use="use" in q))
             elif url.path.startswith("/files/"):
                 rel = urllib.parse.unquote(url.path[len("/files/"):])
                 p = (ROOT / rel).resolve()
@@ -1235,6 +1276,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": f"not found: {e}"}, 404)
         except (ValueError, KeyError) as e:
             self.send_json({"error": str(e)}, 400)
+        except urllib.error.HTTPError as e:      # the app turned it away: say what it said
+            self.send_json({"error": f"the app answered {e.code}: {e.read()[:300].decode(errors='replace')}"}, 502)
+        except OSError as e:
+            self.send_json({"error": f"couldn't reach the app at {core.ROOM_URL}: {e}"}, 502)
 
     def do_POST(self):
         parts = self.path.split("?")[0].split("/")

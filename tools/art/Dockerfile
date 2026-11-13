@@ -5,8 +5,9 @@ RUN groupadd -g 1000 app && useradd -u 1000 -g app -m -s /usr/sbin/nologin app
 WORKDIR /app
 COPY sheets/sheets.py sheets/steps.txt sheets/steps-place.txt /app/sheets/
 COPY art/server.py art/art.html /app/art/
-RUN mkdir -p /app/art/data /app/secrets && chown -R app:app /app
-ENV SHEETS_CODE=/app/sheets ART_DIR=/app/art/data SECRETS_FILE=/app/secrets/keys.json PORT=8002 \
+RUN mkdir -p /app/art/data && chown -R app:app /app
+# no key here: images are made through the app (ROOM_URL, set in tools/compose.yml)
+ENV SHEETS_CODE=/app/sheets ART_DIR=/app/art/data PORT=8002 \
     PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8002
