@@ -1,9 +1,10 @@
 """Logging and costing of every model call.
 
 For each call:
-  projects/<slug>/versions/vNNN/calls/0007-writer_a-chat.json   full request + response
-  projects/<slug>/versions/vNNN/calls.jsonl                      one summary line
-  logs/usage.jsonl                                               same line, every project
+  data/worlds/<slug>/comic/previous/<round>/calls/0007-writer_a-chat.json   full request + response
+  data/worlds/<slug>/comic/previous/<round>/calls.jsonl                      one summary line
+  data/worlds/<slug>/usage.jsonl                                 same line, that world's
+  data/logs/usage.jsonl                                          same line, every world
 
 Base64 images inside requests/responses are written once to calls/blobs/ and
 replaced by "<blob:calls/blobs/…>" so logs stay readable. API keys are never logged.
@@ -18,9 +19,11 @@ import threading
 import time
 from urllib.parse import urlparse
 
+from . import config
 from .config import LOGS_DIR, PRICING_FILE, ROOT
 
 LEDGER = LOGS_DIR / "usage.jsonl"
+WORLD_LEDGER = "usage.jsonl"     # the same lines, one world's, in data/worlds/<world>/
 _lock = threading.Lock()
 _pricing = {"mtime": None, "table": {}}
 
@@ -207,9 +210,7 @@ class CallLogger:
 
         line = json.dumps(summary) + "\n"
         with _lock:
-            LOGS_DIR.mkdir(exist_ok=True)
-            with LEDGER.open("a") as f:
-                f.write(line)
+            _append(summary)
             with v.path("calls.jsonl").open("a") as f:
                 f.write(line)
         v.add_usage(self.role_id, summary)
@@ -222,13 +223,34 @@ class CallLogger:
         return summary
 
 
+def world_ledger(project):
+    """The world's own usage.jsonl: every call and drawn page for that world, kept with it."""
+    return config.WORLDS_DIR / project / WORLD_LEDGER
+
+
+def _append(row):
+    """One line in logs/usage.jsonl (every world) and in the world's own usage.jsonl. The
+    caller holds _lock."""
+    line = json.dumps(row) + "\n"
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    with LEDGER.open("a") as f:
+        f.write(line)
+    project = row.get("project")
+    if project and (config.WORLDS_DIR / project).is_dir() and "/" not in project and not project.startswith((".", "_")):
+        with world_ledger(project).open("a") as f:
+            f.write(line)
+
+
 # ---- reports ---------------------------------------------------------------
 
 def read_ledger(project=None, version=None):
-    if not LEDGER.exists():
+    """Rows of the ledger: one world's from its own usage.jsonl when it has one, else from
+    logs/usage.jsonl."""
+    src = world_ledger(project) if project and world_ledger(project).is_file() else LEDGER
+    if not src.exists():
         return []
     rows = []
-    for line in LEDGER.read_text().splitlines():
+    for line in src.read_text().splitlines():
         if not line:
             continue
         r = json.loads(line)
@@ -278,7 +300,7 @@ def role_seconds():
 
 class LedgerLogger:
     """For the odd call that belongs to no round (e.g. tidying the showrunner's notes):
-    one line in logs/usage.jsonl, no per-call file."""
+    one line in the ledger, no per-call file."""
 
     def __init__(self, project, role_id, version="none"):
         self.project = project
@@ -304,9 +326,7 @@ class LedgerLogger:
             "error": str(error)[:300] if error else None, "log": None,
         }
         with _lock:
-            LOGS_DIR.mkdir(exist_ok=True)
-            with LEDGER.open("a") as f:
-                f.write(json.dumps(summary) + "\n")
+            _append(summary)
         add_to(self.totals, summary)
         return summary
 
@@ -321,8 +341,6 @@ def ledger(project, role, kind, model, cost=None, seconds=None, **extra):
            "duration_ms": round(seconds * 1000) if seconds is not None else None, **extra}
     try:
         with _lock:
-            LOGS_DIR.mkdir(exist_ok=True)
-            with LEDGER.open("a") as f:
-                f.write(json.dumps(row) + "\n")
+            _append(row)
     except OSError:
         pass

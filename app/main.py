@@ -38,7 +38,9 @@ async def lifespan(_app):
     objectstore.start()      # no-op unless S3_ENDPOINT is set
     if projects.seed_example():               # an empty instance starts with the example world
         print("worlds: none yet, so the example world was copied in", flush=True)
+    from . import bible
     for slug in projects.list_projects():
+        bible.refresh_quietly(slug)           # bible/characters/ and the rest, from intake's files
         for rid in projects.close_stale_rounds(slug):
             print(f"{slug}: round {rid} was running when the app last stopped; marked interrupted", flush=True)
         if magic.close_stale(slug):

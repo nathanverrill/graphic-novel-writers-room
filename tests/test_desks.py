@@ -46,8 +46,11 @@ for sub in ("input", "preproduction/previous", "production"): (old / sub).mkdir(
 (old / "input" / "pitch.md").write_text("# Old Book\n\nthe showrunner's words, typo and all: teh end\n")
 (old / "preproduction" / "story.md").write_text("# as intake left it\n")
 (old / "production" / "script.md").write_text("# the script\n")
-assert to_worlds.main(["--from", str(camps), "--to", str(tmp), "oldbook"]) == 0
+(camps.parent / "logs").mkdir()
+(camps.parent / "logs" / "usage.jsonl").write_text('{"project": "oldbook", "cost_usd": 1}\n{"project": "other", "cost_usd": 2}\n')
+assert to_worlds.main(["--from", str(camps), "--to", str(tmp), "--data-from", str(camps.parent), "oldbook"]) == 0
 w = tmp / "oldbook"
+assert (w / "usage.jsonl").read_text() == '{"project": "oldbook", "cost_usd": 1}\n', "its own lines only"
 assert (w / "bible" / "story.md").read_text() == "# as intake left it\n" and (w / "comic" / "script.md").exists()
 assert (w / "input" / "pitch.md").read_bytes() == (old / "input" / "pitch.md").read_bytes(), "never edited"
 assert projects.world("oldbook")["name"] == "Old Book" and old.is_dir(), "copied, not moved"

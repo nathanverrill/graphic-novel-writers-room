@@ -1142,7 +1142,10 @@ data/worlds/
     drafts/         pages or chapters already written. Empty when a book starts from scratch
     references/     material to draw on, grouped for your own sake
     bible/          intake's desk: characters, world, story, facts, open items, and its rounds
+      characters/   one file per character, and its lock (<name>_lock.png), made from characters.md
+      places/ props/  one file per place and key prop, made from world.md (app/bible.py)
     comic/          the room's desk from development on: brief, script, layouts, page prompts, previous/
+    usage.jsonl     every model call and drawn page for this world, and what it cost
     _morgue/        this world's clippings, kept for people, so an old document is never lost
 ```
 

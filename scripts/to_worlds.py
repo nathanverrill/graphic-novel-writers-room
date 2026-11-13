@@ -14,7 +14,8 @@ Each campaign becomes data/worlds/<name>/ with
 and everything else (rules/, input/, drafts/, references/, renders/, style/, ...) where it was.
 Every file is checked against its source by SHA-256 after the copy. A world that already exists
 is left alone. --data-from <old checkout> also copies its logs/, state/ and debug/ into the
-data folder next to --to (data/logs, data/state, data/debug), if they are not there yet.
+data folder next to --to (data/logs, data/state, data/debug), if they are not there yet, and
+gives each world copied in this run its own usage.jsonl: its lines from the old logs/usage.jsonl.
 """
 import argparse
 import hashlib
@@ -97,6 +98,28 @@ def copy_data(old, data, dry):
             shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
 
 
+def split_ledger(old, worlds, names, dry):
+    """Each world's lines of the old logs/usage.jsonl, into data/worlds/<world>/usage.jsonl."""
+    ledger = old / "logs" / "usage.jsonl"
+    if not ledger.is_file():
+        return
+    rows = {n: [] for n in names}
+    for line in ledger.read_text().splitlines():
+        try:
+            project = json.loads(line).get("project")
+        except ValueError:
+            continue
+        if project in rows:
+            rows[project].append(line + "\n")
+    for name, lines in rows.items():
+        dst = worlds / name / "usage.jsonl"
+        if not lines or dst.exists():
+            continue
+        print(f"{name}: {len(lines)} lines of the old ledger -> {dst}" + (" (dry run)" if dry else ""))
+        if not dry:
+            dst.write_text("".join(lines))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--from", dest="src", required=True, type=Path, help="the old campaigns/ folder")
@@ -105,7 +128,7 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("names", nargs="+", help="campaigns to copy")
     a = ap.parse_args(argv)
-    ok = True
+    ok, copied = True, []
     for name in a.names:
         src, dst = a.src / name, a.dst / name
         if not src.is_dir():
@@ -115,8 +138,10 @@ def main(argv=None):
             print(f"{name}: {dst} already exists, left alone")
         else:
             ok = copy_world(src, dst, a.dry_run) and ok
+            copied.append(name)
     if a.data_from:
         copy_data(a.data_from, a.dst.parent, a.dry_run)
+        split_ledger(a.data_from, a.dst, copied, a.dry_run)
     return 0 if ok else 1
 
 

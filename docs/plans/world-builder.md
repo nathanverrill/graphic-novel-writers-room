@@ -269,8 +269,11 @@ Deploy files stay in `~/writers-room-deploy`.
    guide headings changed). `main.py` is 90 lines, with the routes in `app/routes/` (route table
    unchanged); `studio.py` is the package `app/studio/`. Not done: the agents are still job
    roles, not real people (which people is the user's call); their briefs still name the comic;
-   and the bible items left from step 2 (a file per character, locks beside them, `places/`,
-   a `usage.jsonl` per world).
+   and the bible items left from step 2, done after: `app/bible.py` makes
+   `bible/characters/<name>.md` (with `<name>_lock.png`, the lock the renderer uses), `places/`
+   and `props/` from intake's `characters.md` and `world.md`, after intake, after an edit and at
+   startup, so the prompts don't change. Each world has its own `usage.jsonl`; `to_worlds.py
+   --data-from` splits the old ledger into them.
 4. **The new nav (6)**, with `/status` as the one source for cost and status.
 5. **Worker, three compose projects, Keycloak (8, 9, 13).**
 6. **Rename the repo (11).**

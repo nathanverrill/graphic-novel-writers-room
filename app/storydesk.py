@@ -122,6 +122,7 @@ def _edit(slug, desk, file_hash, change, name="story.md"):
         change(sections)
         out = join(sections)
         _path(slug, name, desk).write_text(out if text.endswith("\n") else out.rstrip("\n"))
+        projects._bible_changed(slug, name, _desk(desk))
     return outline(slug, desk, name)
 
 
@@ -421,6 +422,7 @@ def save_look(slug, desk, name, look_hash, text):
             label = "**Visual lock** — " if cdesk == projects.PROD else "**Look:** "
             lines[entry[0] + 1:entry[0] + 1] = ["", label + body]
         _path(slug, "characters.md", cdesk).write_text("\n".join(lines).rstrip() + "\n")
+        projects._bible_changed(slug, "characters.md", cdesk)
     return locks(slug, desk)
 
 

@@ -397,6 +397,14 @@ def write_artifact(slug, name, content, desk=PROD):
         from . import proof
         content = proof.keep_saved(slug, content)
     (project_dir(slug, desk) / check_name(name)).write_text(content)
+    _bible_changed(slug, name, desk)
+
+
+def _bible_changed(slug, name, desk):
+    """characters.md or world.md on intake's desk changed: remake bible/characters/ and the rest."""
+    if desk == PRE and name in ("characters.md", "world.md"):
+        from . import bible
+        bible.refresh_quietly(slug)
 
 
 # ---- rounds ----------------------------------------------------------------
@@ -589,6 +597,8 @@ class Round:
         with self._lock:
             (self.root / name).write_text(content)
             self.path(name).write_text(content)
+            if self.root == project_dir(self.slug, PRE):
+                _bible_changed(self.slug, name, PRE)
             if name not in self.meta["files_written"]:
                 self.meta["files_written"].append(name)
                 self.save_meta()
