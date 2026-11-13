@@ -1,12 +1,5 @@
-# The world builder's infrastructure: the store (SeaweedFS), search and, with --profile auth,
-# the sign-in in front of everything.
-#
-# The store: every plain file the app and the tools write - worlds, logs, the tools' work - lives
-# in SeaweedFS. seaweedfs-mount shows it as a folder, STORE_DIR (default ./store), and the app and
-# the tools bind that folder; SeaweedFS's own data is the seaweedfs-data volume, so it all
-# survives a restart. The mount needs FUSE: Linux (the VM, CI) with /dev/fuse. Only the two
-# SQLite files (jobs, locked keys) stay on local disk (STATE_PATH), since SQLite's locking isn't
-# safe over a network mount. Copy an existing data/ in with scripts/to_store.py. Start it first; it makes the Docker network `world-builder`
+# The world builder's infrastructure: search, the object store and, with --profile auth, the
+# sign-in in front of everything. Start it first; it makes the Docker network `world-builder`
 # that compose.yml and tools/compose.yml join.
 #
 #   docker compose -f compose.infra.yml up -d                  # search + object store
@@ -42,52 +35,11 @@ services:
       - seaweedfs-data:/data
     ports:
       - "127.0.0.1:8333:8333"   # S3 API, for backups and inspection from this machine
-      - "127.0.0.1:8888:8888"   # the filer: browse the store at http://localhost:8888
     healthcheck:
-      test: ["CMD-SHELL", "nc -z 127.0.0.1 8333 && nc -z 127.0.0.1 8888"]
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
       interval: 3s
       timeout: 3s
       retries: 40
-    networks: [world-builder]
-
-  seaweedfs-mount:             # the store as a folder: STORE_DIR on this machine, /store in every container
-    image: chrislusf/seaweedfs:4.47
-    restart: unless-stopped
-    depends_on:
-      seaweedfs:
-        condition: service_healthy
-    cap_add: [SYS_ADMIN]
-    devices: [/dev/fuse]
-    security_opt: [apparmor:unconfined]
-    environment:
-      ROOM_UID: ${ROOM_UID:-1000}
-      ROOM_GID: ${ROOM_GID:-1000}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        # a mount left by a container that stopped is cleared first, then mounted again; the app
-        # and the tools bind /store with rslave, so they see the new mount without a restart
-        fusermount -uz /store 2>/dev/null || umount -l /store 2>/dev/null || true
-        weed mount -filer=seaweedfs:8888 -filer.path=/ -dir=/store -dirAutoCreate -allowOthers=true \
-          -cacheDir=/cache -cacheCapacityMB=2000 &
-        pid=$$!
-        until grep -qs " /store fuse" /proc/mounts; do kill -0 $$pid 2>/dev/null || exit 1; sleep 1; done
-        mkdir -p /store/data /store/tools /store/instances
-        chown $$ROOM_UID:$$ROOM_GID /store/data /store/tools /store/instances
-        [ -f /store/.seaweedfs ] || echo "This folder is SeaweedFS (compose.infra.yml)." > /store/.seaweedfs
-        echo "store: SeaweedFS mounted at /store"
-        trap 'kill $$pid' TERM INT
-        wait $$pid
-    volumes:
-      - type: bind
-        source: ${STORE_DIR:-./store}
-        target: /store
-        bind: {propagation: rshared, create_host_path: true}
-      - seaweedfs-cache:/cache
-    healthcheck:                 # the marker exists only inside SeaweedFS: up means mounted
-      test: ["CMD", "test", "-f", "/store/.seaweedfs"]
-      interval: 5s
-      retries: 24
     networks: [world-builder]
 
   opensearch:                  # the search index: keywords and vectors in one place
@@ -199,8 +151,7 @@ networks:
     name: world-builder
 
 volumes:
-  seaweedfs-data:              # everything in the store: back this up (or the S3 API on 8333)
-  seaweedfs-cache:
+  seaweedfs-data:
   opensearch-data:
   kc-db:
   caddy-data:

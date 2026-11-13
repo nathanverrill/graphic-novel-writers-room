@@ -512,7 +512,7 @@ Three compose projects share one Docker network, `world-builder` (`docker compos
 
 | File | Project | Services |
 |---|---|---|
-| `compose.infra.yml` | `world-builder-infra` | **SeaweedFS** (the store, mounted as a folder by **seaweedfs-mount**), **OpenSearch** (search); with `--profile auth`, **Caddy**, **Keycloak** and **oauth2-proxy** for sign-in |
+| `compose.infra.yml` | `world-builder-infra` | **SeaweedFS** (the ledger), **OpenSearch** (search); with `--profile auth`, **Caddy**, **Keycloak** and **oauth2-proxy** for sign-in |
 | `compose.yml` | `world-builder` | the **app** (API and pages) and the **worker** (rounds, drawing, lettering, locks, whole-book runs) |
 | `tools/compose.yml` | `world-builder-tools` | **Sheets** and the **Art Department** (reached as `/sheets` and `/art` on the app's port), and the eight sprint tools |
 
@@ -534,23 +534,18 @@ Ollama stays on your machine — the app reaches it at `host.docker.internal:114
 **Configuration** — `agents/` (with its skills and tools) and `pricing.json` — is mounted from
 this folder, so you edit it in place, and a saved file is reindexed about a second later.
 
-**The work is plain files in the store: SeaweedFS.** `seaweedfs-mount` (compose.infra.yml)
-mounts SeaweedFS as a folder, `STORE_DIR` (default `./store`), and the app, the worker and every
-tool bind it as `/store`: the app's `data/` (`worlds/<world>/`, `logs/`, `debug/`) at
-`/store/data`, the tools' work under `/store/tools/<tool>/`. SeaweedFS keeps it in the
-`seaweedfs-data` volume, so it survives restarts and rebuilds; back that volume up (or the S3
-API on 127.0.0.1:8333), and browse it at http://localhost:8888. The app and the tools wait for
-the mount before they start, so nothing is written beside it, and a remounted store reaches
-them without a restart. The mount needs FUSE: Linux with `/dev/fuse` (the VM, CI). The two
-SQLite files, `jobs.sqlite` and the locked keys in `ai.sqlite`, stay on local disk
-(`STATE_PATH`, default `./data/state`), since SQLite's locking isn't safe over a network mount.
-An empty store starts with `examples/worlds/example/`. Files from before (`data/worlds`, the
-tools' `data/` folders) are copied in, checked by SHA-256, with `scripts/to_store.py`; a
-checkout laid out the old way (`campaigns/`) goes through `scripts/to_worlds.py` first.
+**The work is `data/`, bind-mounted from this folder and never in git** — `data/worlds/<world>/`
+for each world, plus `data/logs/`, `data/state/` (job records, each world's locked API key) and
+`data/debug/`. The room reads a world's `rules/` and `input/` and writes `bible/` (intake) and
+`comic/` (everything after), all as plain files on your disk. Rebuilding or recreating the
+container loses nothing, because nothing the room made lives inside it. **Back `data/` up**: git
+no longer keeps the work. An empty `data/worlds/` starts with `examples/worlds/example/`.
+A checkout laid out the old way (`campaigns/`) is copied over with `scripts/to_worlds.py`.
 
-The usage ledger is also synced to SeaweedFS's S3 API by `app/objectstore.py`. `docker compose
--f compose.infra.yml down -v` deletes the store; the search index in `opensearch-data` is
-rebuilt from the files, so losing that one costs only the time to re-embed.
+Only the usage ledger (`logs/usage.jsonl`) goes to **SeaweedFS**, the S3-compatible store whose
+storage is the `seaweedfs-data` volume. `docker compose down -v` deletes that volume and the
+cost history with it; the search index in `opensearch-data` is rebuilt from the files, so losing
+that one costs only the time to re-embed.
 
 ```sh
 # bucket status, from inside the app
@@ -637,7 +632,7 @@ immutable version grouped by lineage on a shared roster — nothing is ever lost
 docker compose -f tools/compose.yml up -d --build     # all of them; the app must be up (compose.yml)
 ```
 
-State is plain files in the store, under `/store/tools/<tool>/`. Storage is isolated in
+State is plain files in `tools/<tool>/data/` (git-ignored). Storage is isolated in
 `tools/store.py`: read text/bytes, write with metadata, exists, delete, list by prefix.
 `BUCKET` unset → local files under `DATA_DIR`; `BUCKET` set → that bucket on an S3-compatible
 store (`S3_ENDPOINT`, `S3_REGION`, `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`), for example

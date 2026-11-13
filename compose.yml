@@ -15,15 +15,10 @@
 # built here. A deployment sets REGISTRY and APP_TAG (a git commit) and pulls instead. How and
 # where it is deployed is not in this repo: a deployment adds its own compose file beside these.
 #
-# The work is plain files in the store - SeaweedFS, mounted at STORE_DIR (./store) by
-# compose.infra.yml - under data/: worlds/<world>/, logs/, debug/. It survives a restart and is
-# never in git; back up the seaweedfs-data volume. The app and the worker wait for the mount
-# before they start, so nothing is ever written beside it. The two SQLite files (jobs, locked
-# keys) stay on local disk in STATE_PATH (./data/state). An empty store starts with the example.
-# The containers run as ROOM_UID:ROOM_GID (default 1000), so what they write is yours.
+# The containers run as ROOM_UID:ROOM_GID (default 1000), so what they write into data/ is yours.
+# A world is plain files in data/worlds/<world>/, bind-mounted with the rest of data/: the work
+# is on your disk, never in git. Back data/ up. An empty data/worlds/ starts with the example.
 name: world-builder
-
-x-wait: &wait-for-store "until [ -f /store/.seaweedfs ]; do echo 'waiting for the store (compose.infra.yml: seaweedfs-mount)'; sleep 2; done; exec \"$$0\" \"$$@\""
 
 x-room: &room
   image: ${REGISTRY:-world-builder}/app:${APP_TAG:-dev}
@@ -34,9 +29,6 @@ x-room: &room
       required: false
   environment: &room-env
     JOBS: queue                             # the app queues long jobs; the worker runs them
-    DATA_DIR: /store/data                   # the store: worlds/, logs/, debug/
-    STATE_DIR: /app/state                   # SQLite on local disk (STATE_PATH)
-    SHEETS_CHARACTERS: /store/tools/sheets/characters   # which characters have a sheet (app/draftedit.py)
     S3_ENDPOINT: http://seaweedfs:8333      # compose.infra.yml
     S3_BUCKET: ${S3_BUCKET:-writers-room}
     S3_ACCESS_KEY: ${S3_ACCESS_KEY:-writers-room}
@@ -52,12 +44,9 @@ x-room: &room
     - ./agents:/app/agents          # one file per agent
     - ./skills:/app/skills          # each tool's know-how
     - ./teams:/app/teams            # which agents each tool uses, and the phases
-    - type: bind                    # the store: SeaweedFS, mounted by compose.infra.yml
-      source: ${STORE_DIR:-./store}
-      target: /store
-      bind: {propagation: rslave}   # a remount reaches this container without a restart
-    - ${STATE_PATH:-./data/state}:/app/state
+    - ./data:/app/data              # worlds/, logs/, state/ (jobs, locked keys), debug/
     - ./pricing.json:/app/pricing.json
+    - ./tools/sheets/characters:/app/tools/sheets/characters:ro   # which characters have a sheet (app/draftedit.py)
   extra_hosts:
     - "host.docker.internal:host-gateway"   # reach Ollama / LM Studio on your machine
   networks: [default, world-builder]
@@ -65,8 +54,6 @@ x-room: &room
 services:
   app:
     <<: *room
-    entrypoint: ["sh", "-c", *wait-for-store]
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     build:
       context: .
       args:
@@ -80,7 +67,6 @@ services:
 
   worker:                    # the same image: rounds, drawing, lettering, locks, whole-book runs
     <<: *room
-    entrypoint: ["sh", "-c", *wait-for-store]
     command: ["python", "-m", "app.worker"]
     depends_on:
       app:

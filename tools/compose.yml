@@ -6,31 +6,19 @@
 #
 # Every tool reads worlds and calls models only through the app's API (ROOM_URL), on a world's
 # own key (its AI Config); none holds a key. TOOLS_TOKEN, the same value the app has, is how the
-# app knows them when sign-in is on. Their work is plain files in the store (SeaweedFS, mounted by
-# compose.infra.yml) under tools/: <tool>/, sheets/characters/, art/. Each waits for the mount.
+# app knows them when sign-in is on. The sprint tools keep state as plain files in <tool>/data/.
 name: world-builder-tools
-
-x-wait: &wait-for-store "until [ -f /store/.seaweedfs ]; do echo 'waiting for the store (compose.infra.yml: seaweedfs-mount)'; sleep 2; done; exec \"$$0\" \"$$@\""
-
-x-store: &store
-  type: bind
-  source: ${STORE_DIR:-../store}
-  target: /store
-  bind: {propagation: rslave}
 
 x-tool: &tool
   user: "${ROOM_UID:-1000}:${ROOM_GID:-1000}"
   restart: unless-stopped
   env_file: [{path: ../.env, required: false}]
-  entrypoint: ["sh", "-c", *wait-for-store]
-  command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]
-  environment: &tool-env {PORT: "8080", ROOM_URL: "http://app:8000", TOOLS_TOKEN: "${TOOLS_TOKEN:-}"}
+  environment: {DATA_DIR: /data, PORT: "8080", ROOM_URL: "http://app:8000", TOOLS_TOKEN: "${TOOLS_TOKEN:-}"}
   networks: [world-builder]
 
 x-room-tool: &room-tool
   user: "${ROOM_UID:-1000}:${ROOM_GID:-1000}"
   restart: unless-stopped
-  entrypoint: ["sh", "-c", *wait-for-store]
   env_file: [{path: ../.env, required: false}]
   networks: [world-builder]
 
@@ -45,9 +33,8 @@ services:
       PREFIX: /sheets
       ROOM_URL: http://app:8000
       TOOLS_TOKEN: ${TOOLS_TOKEN:-}
-      SHEETS_DIR: /store/tools/sheets/characters      # what you build: description, lock, runs, set
-    command: ["python3", "sheets/server.py"]
-    volumes: [*store]
+    volumes:
+      - ./sheets/characters:/app/sheets/characters   # what you build: description, lock, runs, set
 
   art:                         # the Art Department: style plate, sheets, key frames: /art on the app's port
     <<: *room-tool
@@ -59,58 +46,49 @@ services:
       PREFIX: /art
       ROOM_URL: http://app:8000
       TOOLS_TOKEN: ${TOOLS_TOKEN:-}
-      ART_DIR: /store/tools/art                       # the projects: plates, sheets, every roll
-    command: ["python3", "art/server.py"]
-    volumes: [*store]
+    volumes:
+      - ./art/data:/app/art/data                    # the projects: plates, sheets, every roll
 
   riff:
     <<: *tool
     build: {context: ., dockerfile: riff/Dockerfile}
     ports: ["127.0.0.1:8101:8080"]
-    environment: {<<: *tool-env, DATA_DIR: /store/tools/riff}
-    volumes: [*store]
+    volumes: ["./riff/data:/data"]
   spine:
     <<: *tool
     build: {context: ., dockerfile: spine/Dockerfile}
     ports: ["127.0.0.1:8102:8080"]
-    environment: {<<: *tool-env, DATA_DIR: /store/tools/spine}
-    volumes: [*store]
+    volumes: ["./spine/data:/data"]
   nemesis:
     <<: *tool
     build: {context: ., dockerfile: nemesis/Dockerfile}
     ports: ["127.0.0.1:8103:8080"]
-    environment: {<<: *tool-env, DATA_DIR: /store/tools/nemesis}
-    volumes: [*store]
+    volumes: ["./nemesis/data:/data"]
   canon:
     <<: *tool
     build: {context: ., dockerfile: canon/Dockerfile}
     ports: ["127.0.0.1:8104:8080"]
-    environment: {<<: *tool-env, DATA_DIR: /store/tools/canon}
-    volumes: [*store]
+    volumes: ["./canon/data:/data"]
   forge:
     <<: *tool
     build: {context: ., dockerfile: forge/Dockerfile}
     ports: ["127.0.0.1:8105:8080"]
-    environment: {<<: *tool-env, DATA_DIR: /store/tools/forge}
-    volumes: [*store]
+    volumes: ["./forge/data:/data"]
   station:
     <<: *tool
     build: {context: ., dockerfile: station/Dockerfile}
     ports: ["127.0.0.1:8106:8080"]
-    environment: {<<: *tool-env, DATA_DIR: /store/tools/station}
-    volumes: [*store]
+    volumes: ["./station/data:/data"]
   easel:
     <<: *tool
     build: {context: ., dockerfile: easel/Dockerfile}
     ports: ["127.0.0.1:8107:8080"]
-    environment: {<<: *tool-env, DATA_DIR: /store/tools/easel}
-    volumes: [*store]
+    volumes: ["./easel/data:/data"]
   persona:
     <<: *tool
     build: {context: ., dockerfile: persona/Dockerfile}
     ports: ["127.0.0.1:8108:8080"]
-    environment: {<<: *tool-env, DATA_DIR: /store/tools/persona}
-    volumes: [*store]
+    volumes: ["./persona/data:/data"]
 
 networks:
   world-builder:

@@ -5,24 +5,19 @@
 #   INSTANCE=two PORT=8010 docker compose -p world-builder-two \
 #       -f compose.yml -f compose.instance.yml up -d --build
 #
-# Its work is in the store under instances/<INSTANCE>/ (data/, sheets-characters/); its agents,
-# pricing.json and state/ (SQLite: jobs, each world's locked key) are in instances/<INSTANCE>/ on
-# this disk. Make that folder first, copied from the first instance or empty.
+# Its data lives in instances/<INSTANCE>/ (data/, agents, pricing.json, sheets-characters). Make
+# that folder first, copied from the first instance or empty. Each world's API key is in the
+# instance's own data/state/, set in its website.
 services:
   app:
     volumes: !override
       - ./instances/${INSTANCE:-two}/agents:/app/agents
       - ./skills:/app/skills
       - ./teams:/app/teams
-      - type: bind
-        source: ${STORE_DIR:-./store}
-        target: /store
-        bind: {propagation: rslave}
-      - ./instances/${INSTANCE:-two}/state:/app/state
+      - ./instances/${INSTANCE:-two}/data:/app/data
       - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
+      - ./instances/${INSTANCE:-two}/sheets-characters:/app/tools/sheets/characters:ro
     environment:
-      DATA_DIR: /store/instances/${INSTANCE:-two}/data
-      SHEETS_CHARACTERS: /store/instances/${INSTANCE:-two}/sheets-characters
       S3_BUCKET: world-builder-${INSTANCE:-two}
       SEARCH_INDEX: world-builder-${INSTANCE:-two}
   worker:
@@ -30,14 +25,9 @@ services:
       - ./instances/${INSTANCE:-two}/agents:/app/agents
       - ./skills:/app/skills
       - ./teams:/app/teams
-      - type: bind
-        source: ${STORE_DIR:-./store}
-        target: /store
-        bind: {propagation: rslave}
-      - ./instances/${INSTANCE:-two}/state:/app/state
+      - ./instances/${INSTANCE:-two}/data:/app/data
       - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
+      - ./instances/${INSTANCE:-two}/sheets-characters:/app/tools/sheets/characters:ro
     environment:
-      DATA_DIR: /store/instances/${INSTANCE:-two}/data
-      SHEETS_CHARACTERS: /store/instances/${INSTANCE:-two}/sheets-characters
       S3_BUCKET: world-builder-${INSTANCE:-two}
       SEARCH_INDEX: world-builder-${INSTANCE:-two}

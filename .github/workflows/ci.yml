@@ -49,10 +49,10 @@ jobs:
           docker compose -f tools/compose.yml build sheets art
       - name: smoke test the three projects
         run: |
-          mkdir -p instances/ci/state && chmod -R a+rwX instances/ci
+          mkdir -p instances/ci/data/worlds instances/ci/sheets-characters && chmod -R a+rwX instances/ci
           cp -R agents instances/ci/agents && cp pricing.json instances/ci/pricing.json
           export INSTANCE=ci PORT=8000
-          docker compose -f compose.infra.yml up -d --wait seaweedfs seaweedfs-mount opensearch
+          docker compose -f compose.infra.yml up -d
           docker compose -p ci -f compose.yml -f compose.instance.yml --profile mock up -d
           docker compose -f tools/compose.yml up -d sheets art
           for i in $(seq 1 60); do
@@ -66,14 +66,11 @@ jobs:
             [ "$(docker inspect -f '{{.State.Health.Status}}' ci-worker-1)" = healthy ] && break; sleep 3
           done
           docker compose -p ci exec -T app python -c "from app import jobs; print(jobs.ping())" | grep -q worker
-          # the example world was written through the mount: SeaweedFS's filer has it
-          curl -sf -o /dev/null localhost:8888/instances/ci/data/worlds/example/world.json
       - name: logs on failure
         if: failure()
         run: |
           docker compose -p ci logs --tail 200
           docker compose -f tools/compose.yml logs --tail 100
-          docker compose -f compose.infra.yml logs --tail 100 seaweedfs seaweedfs-mount
       - name: push (main only)
         if: github.ref == 'refs/heads/main'
         run: |
