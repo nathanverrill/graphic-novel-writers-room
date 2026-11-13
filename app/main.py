@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import intake, keys, lettering, llm, magic, mcp, notes, objectstore, openitems, phases, projects, prompts, review, room, rules, search, thumbnails, usage, voices, keypages, render, storydesk, riff
+from . import aiconfig, intake, lettering, llm, magic, mcp, notes, objectstore, openitems, phases, projects, prompts, review, room, rules, search, thumbnails, usage, voices, keypages, render, storydesk, riff
 from .config import AGENTS_DIR, AgentConfig, env
 from .agents import IMAGE_TYPES, SHARED, assets, get_role, load_roles, load_tools
 
@@ -220,6 +220,12 @@ def production():
     return FileResponse(STATIC / "production.html")
 
 
+@app.get("/ai")
+def ai_page():
+    """A world's AI Config: endpoint, key, balance, default models (?p= picks the world)."""
+    return FileResponse(STATIC / "ai.html")
+
+
 @app.get("/room")
 def index():
     """The whole room: every writer, every file, every round."""
@@ -228,35 +234,79 @@ def index():
 
 @app.get("/api/config")
 def config():
-    """The .env defaults, as a role with no agent.json would see them."""
+    """The defaults, as a role with no agent.json would see them. No host or key: those are each
+    world's (its AI Config)."""
     d = AgentConfig().resolve().public()
     d["storage"] = objectstore.describe()
-    d["openrouter_key_set"] = bool(render.api_key())      # what every role, drawing and check here uses
     return d
 
 
-class OpenRouterKey(BaseModel):
-    key: str
+# ---- each world's AI Config (app/aiconfig.py) -------------------------------------------------
+
+class AIConfigChange(BaseModel):
+    endpoint: str | None = None
+    key: str | None = None
+    models: dict | None = None
 
 
-@app.post("/api/keys/openrouter")
-def save_openrouter_key(body: OpenRouterKey):
-    """Save the OpenRouter key from the bar at the top of the room: checked with OpenRouter
-    first, then kept in secrets/keys.json for every role, the renderer, Art and Sheets."""
-    key = body.key.strip()
-    if not key:
-        raise HTTPException(400, "paste a key first")
-    req = urllib.request.Request(f"{render.OPENROUTER}/key", headers={"Authorization": f"Bearer {key}"})
+def _world(slug):
+    not_found(projects.project_dir, slug)
+    return slug
+
+
+def _ai(slug):
+    d = aiconfig.public(_world(slug))
+    d["spent"] = round(usage.report(usage.read_ledger(slug))["total"].get("cost_usd") or 0, 2)
+    return d
+
+
+@app.get("/api/projects/{slug}/ai")
+def ai_config(slug: str):
+    """The world's endpoint, key status (its last 4 characters only), default models and spend."""
+    return _ai(slug)
+
+
+@app.put("/api/projects/{slug}/ai")
+def save_ai_config(slug: str, body: AIConfigChange):
+    """A new endpoint clears the key; a new key is tested before it is kept."""
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            r.read()
-    except urllib.error.HTTPError as e:
-        raise HTTPException(400, "OpenRouter didn't accept that key" if e.code in (401, 403)
-                            else f"couldn't check the key with OpenRouter (HTTP {e.code})")
-    except (urllib.error.URLError, OSError) as e:
-        raise HTTPException(502, f"couldn't reach OpenRouter to check the key: {e}")
-    keys.put(render.OPENROUTER, key)
-    return {"saved": True}
+        aiconfig.save(_world(slug), body.endpoint, body.key, body.models)
+    except aiconfig.AIConfigError as e:
+        raise HTTPException(400, str(e))
+    return _ai(slug)
+
+
+@app.post("/api/projects/{slug}/ai/test")
+def test_ai_config(slug: str):
+    aiconfig.test(_world(slug))
+    return _ai(slug)
+
+
+@app.delete("/api/projects/{slug}/ai/key")
+def clear_ai_key(slug: str):
+    aiconfig.clear_key(_world(slug))
+    return _ai(slug)
+
+
+@app.get("/api/projects/{slug}/ai/balance")
+def ai_balance(slug: str):
+    """What's left on the key, where the endpoint reports it (OpenRouter); null elsewhere."""
+    return {"balance": aiconfig.balance(_world(slug))}
+
+
+@app.get("/api/projects/{slug}/ai/models")
+def ai_models(slug: str):
+    """The models the world's endpoint offers, for the pickers."""
+    a = aiconfig.access(_world(slug))
+    if not a:
+        raise HTTPException(400, llm.NO_KEY)
+    cfg = AgentConfig().resolve()
+    cfg = dataclasses.replace(cfg, base_url=a.base, api_key=a.key)
+    try:
+        return {"models": llm.list_models(cfg), "base_url": a.base}
+    except llm.LLMError as e:
+        aiconfig.noticed(a, e.status)
+        raise HTTPException(400, f"couldn't list models from {a.base}: {str(e)[:300]}")
 
 
 # ---- agents -----------------------------------------------------------------
@@ -296,19 +346,6 @@ class ApplyProvider(BaseModel):
     roles: list[str]
 
 
-@app.get("/api/keys")
-def saved_keys():
-    """Providers with a saved key, and which agents use each (never the keys)."""
-    roles = load_roles()
-    used = {}
-    for r in roles:
-        try:
-            used.setdefault(r.config().base_url, []).append(r.id)
-        except ValueError:
-            pass
-    return {"providers": [{"base_url": u, "used_by": used.get(u, [])} for u in keys.providers()]}
-
-
 @app.put("/api/agents/{role_id}/settings")
 def save_role_settings(role_id: str, body: SettingsChange):
     role = not_found(get_role, role_id)
@@ -316,11 +353,12 @@ def save_role_settings(role_id: str, body: SettingsChange):
 
 
 @app.get("/api/agents/{role_id}/models")
-def role_models(role_id: str, image: bool = False):
+def role_models(role_id: str, p: str, image: bool = False):
+    """The models this role could use in world p: its endpoint's list."""
     role = not_found(get_role, role_id)
-    cfg = not_found(role.config)
-    if image:
-        cfg = dataclasses.replace(cfg, base_url=cfg.image_base_url, api_key=cfg.image_api_key)
+    cfg = not_found(role.config, _world(p))
+    if not cfg.api_key:
+        raise HTTPException(400, llm.NO_KEY)
     try:
         return {"models": llm.list_models(cfg), "base_url": cfg.base_url}
     except llm.LLMError as e:
@@ -328,10 +366,10 @@ def role_models(role_id: str, image: bool = False):
 
 
 @app.post("/api/agents/{role_id}/test")
-def test_role(role_id: str):
-    """One tiny chat request with the role's settings (not logged to any project)."""
+def test_role(role_id: str, p: str):
+    """One tiny chat request with the role's settings in world p (not logged to any project)."""
     role = not_found(get_role, role_id)
-    cfg = dataclasses.replace(not_found(role.config), max_tokens=64, extra={})
+    cfg = dataclasses.replace(not_found(role.config, _world(p)), max_tokens=64, extra={})
     start = time.time()
     try:
         reply = llm.chat(cfg, [{"role": "user", "content": "Reply with the single word OK."}])
@@ -343,10 +381,10 @@ def test_role(role_id: str):
 
 @app.post("/api/agents/{role_id}/apply-provider")
 def apply_provider(role_id: str, body: ApplyProvider):
-    """Copy this role's provider, key and model to other roles."""
+    """Copy this role's model and tier to other roles (the host and key are the world's)."""
     source = not_found(get_role, role_id)
     raw = source.raw_config()
-    changes = {k: raw.get(k) for k in ("base_url", "api_key_env", "model")}   # keys are per provider already
+    changes = {k: raw.get(k) for k in ("model", "tier")}
     done = []
     for rid in body.roles:
         if rid == role_id:

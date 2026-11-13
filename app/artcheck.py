@@ -16,8 +16,9 @@ import re
 import urllib.error
 import urllib.request
 
+from . import aiconfig
+
 MODEL = "anthropic/claude-opus-5.5"    # the art reviewer, the page sent as image bytes (gemini-3.1-pro-preview to 2026-10-15, gemini-4-argon to 10-17, llama-4-maverick to 10-21)
-URL = "https://openrouter.ai/api/v1/chat/completions"
 TRIES = 3          # the first drawing and two redraws
 TIMEOUT = 300
 
@@ -93,11 +94,13 @@ def _url(data, mime="image/png"):
 def _ask(content, key, model):
     """(text, cost) from one chat call; raises on a network failure."""
     body = {"model": model, "messages": [{"role": "user", "content": content}], "temperature": 0}
-    req = urllib.request.Request(URL, data=json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                                          "HTTP-Referer": "https://github.com/writers-room", "X-Title": "artcheck"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-        data = json.loads(r.read())
+    req = aiconfig.request(key, "/chat/completions", body, "artcheck")
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        aiconfig.noticed(key, e.code)
+        raise
     return (data.get("choices") or [{}])[0].get("message", {}).get("content") or "", (data.get("usage") or {}).get("cost") or 0
 
 

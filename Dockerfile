@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libcairo2 fonts
 COPY --from=deps /install /usr/local
 WORKDIR /app
 COPY --chown=app:app . .
-RUN mkdir -p projects logs debug secrets campaigns && chown -R app:app /app
+RUN mkdir -p projects logs debug state campaigns && chown -R app:app /app
 ARG GIT_SHA=
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GIT_SHA=${GIT_SHA}
 USER app

@@ -1,7 +1,7 @@
 """A fake OpenAI-compatible server for trying the room with no key and no bill.
 
     python tests/mock_openai.py            # listens on :8765
-    OPENAI_BASE_URL=http://localhost:8765/v1 IMAGE_MODEL=mock-image uvicorn app.main:app
+    then set a world's endpoint to http://localhost:8765/v1 in its AI Config (any key works)
 
 Each agent: lists artifacts, generates an image if it has the tool, writes its
 deliverable, then calls finish. Drafts record the model, temperature and API

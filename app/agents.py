@@ -2,8 +2,8 @@
 
     role.md       the job: what the agent delivers, and in what format
     craft.md      the craft: how to do that job well
-    agent.json    its provider, model and tuned defaults (committed; API keys live in
-                  secrets/keys.json, per provider)
+    agent.json    its own model (or its tier) and tuned defaults (committed; the host and
+                  key are each world's, set in its AI Config: app/aiconfig.py)
     images/       reference images sent to the model
 
 Every *.md in the folder is sent to the model, role.md first.
@@ -31,7 +31,6 @@ import re
 import random
 from dataclasses import dataclass, field
 
-from . import keys
 from .config import AGENTS_DIR, TOOLS_DIR, AgentConfig
 
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -74,47 +73,36 @@ class Role:
     def config_path(self):
         return self.dir / "agent.json"
 
-    def config(self):
-        return AgentConfig.load(self.config_path)
+    def config(self, slug=None):
+        """agent.json; with a world, its host, key and default models filled in."""
+        cfg = AgentConfig.load(self.config_path)
+        return cfg.for_world(slug) if slug else cfg
 
     def raw_config(self):
         path = self.config_path
         return json.loads(path.read_text()) if path.exists() else {}
 
     def settings(self):
-        """agent.json as the settings form sees it, plus where the keys come from (never the keys)."""
+        """agent.json as the settings form sees it. The host and key are the world's, never here."""
         raw = self.raw_config()
         out = {k: raw.get(k) for k in EDITABLE}
         out["notes"] = {k[1:]: v for k, v in raw.items() if k.startswith("_")}
-        try:
-            cfg = self.config()
-            out.update(provider=cfg.base_url, key_source=cfg.key_source,
-                       image_provider=cfg.image_base_url, image_key_source=cfg.image_key_source)
-        except ValueError:
-            pass
         return out
 
     def save_settings(self, changes):
         """Merge form changes into agent.json. Missing fields are left alone; "" or null means
-        "use the .env default". `api_key` / `image_api_key` are saved per provider in
-        secrets/keys.json ("" removes the provider's saved key) — never in agent.json."""
+        "use the default". A host or a key is refused: those are each world's, in its AI Config."""
         changes = dict(changes)
-        key = changes.pop("api_key", None)
-        image_key = changes.pop("image_api_key", None)
-        raw = self.raw_config()
+        for name in ("api_key", "image_api_key", *AgentConfig.RETIRED):
+            if changes.pop(name, None) not in (None, ""):
+                raise ValueError(f"{name} is set per world, in its AI Config, not on an agent")
+        raw = {k: v for k, v in self.raw_config().items() if k not in AgentConfig.RETIRED}
         for name, value in changes.items():
             if name not in EDITABLE:
                 raise ValueError(f"unknown setting {name!r}")
             raw[name] = _coerce(name, value)
-        cfg = AgentConfig.load_dict(raw)   # validates before anything is written
+        AgentConfig.load_dict(raw)   # validates before anything is written
         self.config_path.write_text(json.dumps(raw, indent=2) + "\n")
-        for value, url in ((key, cfg.base_url), (image_key, cfg.image_base_url)):
-            if value is None:
-                continue
-            if value.strip():
-                keys.put(url, value)
-            else:
-                keys.delete(url)
         return self.settings()
 
     def to_dict(self):
@@ -135,12 +123,11 @@ class Role:
 
 
 EDITABLE = {
-    "base_url": str, "api_key_env": str, "model": str,
+    "model": str, "tier": str,
     "temperature": float, "max_tokens": int, "thinking_budget": int, "max_steps": int, "timeout": int,
     "send_images": bool, "extra": dict, "references": str, "tools": list,
     "min_density": float, "refine_passes": int, "parallel": int,
-    "generate_images": bool, "image_base_url": str, "image_api_key_env": str,
-    "image_model": str, "image_size": str, "image_extra": dict,
+    "generate_images": bool, "image_model": str, "image_size": str, "image_extra": dict,
 }
 
 

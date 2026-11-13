@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Config</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body { margin: 0; }
+  main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+  h1 { font-size: 1.4rem; margin: 1rem 0 .2rem; }
+  p.lead { color: var(--muted); margin: 0 0 1.4rem; line-height: 1.5; }
+  section { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 1rem 1.1rem; margin-bottom: 1rem; }
+  section h2 { font-size: 1rem; margin: 0 0 .7rem; }
+  label { display: block; margin: 0 0 .7rem; }
+  label > span { display: block; font-size: .8rem; color: var(--muted); margin-bottom: .2rem; }
+  input, select { width: 100%; box-sizing: border-box; font: inherit; padding: .4rem .5rem; }
+  .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 0 0 auto; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; font-size: .9rem; margin: 0; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; }
+  .ok { color: #2f7d32; } .bad { color: #b3261e; }
+  .msg { font-size: .85rem; min-height: 1.2em; }
+  .muted { color: var(--muted); font-size: .8rem; line-height: 1.45; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AI Config <span id="world" class="muted"></span></h1>
+  <p class="lead">This world's model endpoint, its key and its default models. Every agent, drawing
+    and check in this world uses them. Another world can use a different endpoint and key.</p>
+
+  <section>
+    <h2>Where it stands</h2>
+    <dl class="facts">
+      <dt>Key</dt><dd id="status">…</dd>
+      <dt>Balance</dt><dd id="balance">…</dd>
+      <dt>Spent in this world</dt><dd id="spent">…</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Endpoint and key</h2>
+    <label><span>Endpoint (any OpenAI-compatible URL)</span>
+      <select id="preset"></select></label>
+    <label id="custom-wrap" hidden><span>Endpoint URL</span>
+      <input id="endpoint" placeholder="https://…/v1" autocomplete="off"></label>
+    <p class="muted">Changing the endpoint clears the saved key, so a key is never sent to a host it
+      wasn't saved for.</p>
+    <label><span>API key</span>
+      <input id="key" type="password" autocomplete="new-password" placeholder="paste a key"></label>
+    <div class="row">
+      <button id="save-key">Save</button>
+      <button id="test" class="ghost">Test the saved key</button>
+      <button id="remove" class="ghost">Remove the key</button>
+    </div>
+    <p class="msg" id="key-msg"></p>
+    <p class="muted">The key is tested before it's kept, stored encrypted outside the world's files, and
+      never shown again: only its last four characters.</p>
+  </section>
+
+  <section>
+    <h2>Default models</h2>
+    <p class="muted">An agent with no model of its own uses its tier's default. Blank = the built-in default.</p>
+    <label><span>Art</span><input id="m-art" list="models" autocomplete="off"></label>
+    <label><span>Fast LLM</span><input id="m-fast" list="models" autocomplete="off"></label>
+    <label><span>Thoughtful LLM</span><input id="m-thoughtful" list="models" autocomplete="off"></label>
+    <datalist id="models"></datalist>
+    <div class="row">
+      <button id="save-models">Save models</button>
+      <button id="load-models" class="ghost">Load the endpoint's models</button>
+    </div>
+    <p class="msg" id="model-msg"></p>
+  </section>
+</main>
+
+<script>
+const SLUG = new URLSearchParams(location.search).get("p");
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const PRESETS = [
+  ["OpenRouter", "https://openrouter.ai/api/v1"],
+  ["OpenAI", "https://api.openai.com/v1"],
+  ["Anthropic", "https://api.anthropic.com/v1"],
+  ["Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"],
+  ["Groq", "https://api.groq.com/openai/v1"],
+  ["Together", "https://api.together.xyz/v1"],
+  ["Mistral", "https://api.mistral.ai/v1"],
+  ["DeepSeek", "https://api.deepseek.com/v1"],
+  ["Ollama (this machine)", "http://host.docker.internal:11434/v1"],
+  ["Fake provider (mock)", "http://mock:8765/v1"],
+];
+let cfg = null;
+
+const api = async (path, method = "GET", body) => {
+  const r = await fetch(`/api/projects/${encodeURIComponent(SLUG)}/ai${path}`, {
+    method, headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
+  return j;
+};
+const say = (id, text, bad) => { $(id).textContent = text; $(id).className = "msg" + (bad ? " bad" : ""); };
+
+function show(c) {
+  cfg = c;
+  $("world").textContent = `· ${SLUG}`;
+  const st = { ok: `<span class="ok">working</span> · ends in ${esc(c.key_last4)}`,
+               missing: `<span class="bad">no key yet</span>`,
+               invalid: `<span class="bad">not working</span>${c.status_note ? ` · ${esc(c.status_note)}` : ""}` }[c.status];
+  $("status").innerHTML = st + (c.secret_set ? "" : ` · <span class="bad">this instance has no WRITERS_ROOM_SECRET, so no key can be saved</span>`);
+  $("spent").textContent = `$${(c.spent || 0).toFixed(2)}`;
+  const known = PRESETS.some(([, u]) => u === c.endpoint);
+  $("preset").innerHTML = PRESETS.map(([n, u]) => `<option value="${esc(u)}" ${u === c.endpoint ? "selected" : ""}>${esc(n)}</option>`).join("")
+    + `<option value="custom" ${known ? "" : "selected"}>Custom URL…</option>`;
+  $("custom-wrap").hidden = known;
+  $("endpoint").value = c.endpoint;
+  for (const t of ["art", "fast", "thoughtful"]) {
+    $(`m-${t}`).value = c.models[t] === c.default_models[t] ? "" : c.models[t];
+    $(`m-${t}`).placeholder = c.default_models[t];
+  }
+  loadBalance();
+}
+
+async function loadBalance() {
+  if (cfg.status !== "ok") { $("balance").textContent = "needs a working key"; return; }
+  if (!cfg.is_openrouter) { $("balance").textContent = "not available from this endpoint"; return; }
+  $("balance").textContent = "checking…";
+  try {
+    const { balance: b } = await api("/balance");
+    if (!b) $("balance").textContent = "not available";
+    else if (b.error) $("balance").innerHTML = `<span class="bad">${esc(b.error)}</span>`;
+    else $("balance").textContent = b.remaining != null ? `$${Number(b.remaining).toFixed(2)} left` : `$${Number(b.used || 0).toFixed(2)} used, no limit set`;
+  } catch (e) { $("balance").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+
+$("preset").onchange = () => {
+  const v = $("preset").value;
+  $("custom-wrap").hidden = v !== "custom";
+  if (v !== "custom") $("endpoint").value = v;
+};
+
+$("save-key").onclick = async () => {
+  const endpoint = $("preset").value === "custom" ? $("endpoint").value.trim() : $("preset").value;
+  const key = $("key").value.trim();
+  if (endpoint !== cfg.endpoint && cfg.status !== "missing" && !key &&
+      !confirm("Changing the endpoint clears this world's saved key. Go on?")) return;
+  say("key-msg", key ? "Checking the key…" : "Saving…");
+  try {
+    show(await api("", "PUT", { endpoint, key: key || null }));
+    $("key").value = "";
+    say("key-msg", key ? "Saved: the endpoint accepted the key." : "Saved.");
+  } catch (e) { say("key-msg", e.message, true); }
+};
+$("test").onclick = async () => {
+  say("key-msg", "Testing…");
+  try { show(await api("/test", "POST")); say("key-msg", cfg.status === "ok" ? "The key works." : "The key didn't work.", cfg.status !== "ok"); }
+  catch (e) { say("key-msg", e.message, true); }
+};
+$("remove").onclick = async () => {
+  if (!confirm("Remove this world's key? Nothing in it can call a model until a new one is set.")) return;
+  try { show(await api("/key", "DELETE")); say("key-msg", "Removed."); } catch (e) { say("key-msg", e.message, true); }
+};
+$("save-models").onclick = async () => {
+  const models = Object.fromEntries(["art", "fast", "thoughtful"].map((t) => [t, $(`m-${t}`).value.trim()]));
+  try { show(await api("", "PUT", { models })); say("model-msg", "Saved."); } catch (e) { say("model-msg", e.message, true); }
+};
+$("load-models").onclick = async () => {
+  say("model-msg", "Loading…");
+  try {
+    const { models } = await api("/models");
+    $("models").innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
+    say("model-msg", `${models.length} models: start typing in a box to pick one.`);
+  } catch (e) { say("model-msg", e.message, true); }
+};
+
+if (!SLUG) document.querySelector("main").innerHTML = "<p>Open this from a book: <code>/ai?p=&lt;book&gt;</code>.</p>";
+else api("").then(show).catch((e) => say("key-msg", e.message, true));
+</script>
+<script src="/static/nav.js" defer></script>
+</body>
+</html>

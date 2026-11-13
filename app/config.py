@@ -60,19 +60,16 @@ def env_int(name):
 
 @dataclass
 class AgentConfig:
-    """Everything one agent needs to talk to its models, from roles/<id>/agent.json.
+    """Everything one agent needs to talk to its models, from agents/<id>/agent.json.
 
-    agent.json is committed: it holds the role's provider, model and tuned defaults,
-    never a key. A null (or missing) value falls back to the .env default.
-
-    Keys are looked up per provider (app/keys.py, set in the UI), or from the env
-    var named by api_key_env. Only an agent on the default provider falls back to
-    OPENAI_API_KEY, so a key is never sent to a host it wasn't saved for.
+    agent.json is committed: it holds the role's tuning and, if it has one, its own model,
+    never a host or a key. The host and key are the world's (app/aiconfig.py, set in the
+    website); for_world() fills them in. A role with no model of its own uses the world's
+    default for its tier (fast or thoughtful).
     """
     # chat
-    base_url: str = None
-    api_key_env: str = None
     model: str = None
+    tier: str = "thoughtful"      # fast | thoughtful: which world default it uses when it names no model
     temperature: float = None
     max_tokens: int = None
     thinking_budget: int = None   # cap on a reasoning model's thinking tokens (None = the provider's default; 0 = as little as it allows)
@@ -88,18 +85,22 @@ class AgentConfig:
     parallel: int = None          # panels drawn at once (default 3)
     # images
     generate_images: bool = False
-    image_base_url: str = None
-    image_api_key_env: str = None
     image_model: str = None
     image_size: str = None
     image_extra: dict = field(default_factory=dict)
-    # resolved at load time, never read from agent.json, never shown or logged
+    # filled in from the world by for_world(), never read from agent.json, never shown or logged
+    world: str = None
+    base_url: str = None
+    image_base_url: str = None
     api_key: str = field(default=None, repr=False)
     image_api_key: str = field(default=None, repr=False)
     key_source: str = None
     image_key_source: str = None
 
     FILE_KEYS = ()  # filled in below
+    RESOLVED = ("world", "base_url", "image_base_url", "api_key", "image_api_key", "key_source", "image_key_source")
+    # older agent.json fields: the world sets the host and key now, so these are dropped on load
+    RETIRED = ("base_url", "api_key_env", "image_base_url", "image_api_key_env")
 
     @classmethod
     def load(cls, path):
@@ -111,9 +112,9 @@ class AgentConfig:
 
     @classmethod
     def load_dict(cls, raw):
-        raw = {k: v for k, v in raw.items() if not k.startswith("_")}  # "_note" keys are comments
+        raw = {k: v for k, v in raw.items() if not k.startswith("_") and k not in cls.RETIRED}
         if raw.get("api_key") or raw.get("image_api_key"):
-            raise ValueError("API keys don't belong in agent.json — set them in the UI (they're saved per provider)")
+            raise ValueError("API keys don't belong in agent.json: each world sets its key in its AI Config")
         raw.pop("api_key", None)
         raw.pop("image_api_key", None)
         unknown = set(raw) - set(cls.FILE_KEYS)
@@ -122,26 +123,9 @@ class AgentConfig:
         cfg = cls(**{k: v for k, v in raw.items() if v is not None})
         return cfg.resolve()
 
-    @staticmethod
-    def _key(url, key_env, fallback_env=None):
-        """(key, source) for a provider: named env var, then the saved key, then a fallback env var."""
-        from . import keys
-        if key_env:
-            return env(key_env) or None, f"env:{key_env}"
-        saved = keys.get(url)
-        if saved:
-            return saved, "saved"
-        if fallback_env and env(fallback_env):
-            return env(fallback_env), f"env:{fallback_env}"
-        return None, None
-
     def resolve(self):
-        default_base = env("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        own_provider = self.base_url is not None
-        self.base_url = (self.base_url or default_base).rstrip("/")
-        self.api_key, self.key_source = self._key(
-            self.base_url, self.api_key_env, None if own_provider else "OPENAI_API_KEY")
-        self.model = self.model or env("OPENAI_MODEL", "gpt-4o")
+        if self.tier not in ("fast", "thoughtful"):
+            raise ValueError(f"tier must be fast or thoughtful, got {self.tier!r}")
         if self.temperature is None:
             self.temperature = env_float("OPENAI_TEMPERATURE")
         if self.max_tokens is None:
@@ -153,23 +137,21 @@ class AgentConfig:
         self.references = self.references or env("REFERENCES_MODE", "full")
         if self.references not in REFERENCE_MODES:
             raise ValueError(f"references must be one of {REFERENCE_MODES}, got {self.references!r}")
-
-        if self.image_base_url:                       # its own image host
-            self.image_base_url = self.image_base_url.rstrip("/")
-            self.image_api_key, self.image_key_source = self._key(self.image_base_url, self.image_api_key_env)
-        elif env("IMAGE_BASE_URL"):                   # the global image host
-            self.image_base_url = env("IMAGE_BASE_URL").rstrip("/")
-            self.image_api_key, self.image_key_source = self._key(
-                self.image_base_url, self.image_api_key_env, "IMAGE_API_KEY")
-        else:                                         # same host as chat: same key
-            self.image_base_url = self.base_url
-            if self.image_api_key_env:
-                self.image_api_key, self.image_key_source = self._key(self.image_base_url, self.image_api_key_env)
-            else:
-                self.image_api_key, self.image_key_source = self.api_key, self.key_source
-        self.image_model = self.image_model or env("IMAGE_MODEL") or None
         self.image_size = self.image_size or env("IMAGE_SIZE", "1024x1024")
         return self
+
+    def for_world(self, slug):
+        """This config with the world's host, key and default models filled in."""
+        from dataclasses import replace
+
+        from . import aiconfig
+        a = aiconfig.access(slug)
+        base = a.base if a else aiconfig.endpoint(slug)
+        key = a.key if a else None
+        return replace(self, world=slug, base_url=base, image_base_url=base, api_key=key, image_api_key=key,
+                       key_source="world" if key else None, image_key_source="world" if key else None,
+                       model=self.model or aiconfig.model(slug, self.tier),
+                       image_model=self.image_model or (aiconfig.model(slug, "art") if self.generate_images else None))
 
     @property
     def can_generate_images(self):
@@ -183,8 +165,7 @@ class AgentConfig:
         return d
 
 
-AgentConfig.FILE_KEYS = tuple(f.name for f in fields(AgentConfig)
-                              if f.name not in ("api_key", "image_api_key", "key_source", "image_key_source"))
+AgentConfig.FILE_KEYS = tuple(f.name for f in fields(AgentConfig) if f.name not in AgentConfig.RESOLVED)
 
 
 # ---- every setting the room reads from the environment, in one list ----------------------
@@ -192,20 +173,13 @@ AgentConfig.FILE_KEYS = tuple(f.name for f in fields(AgentConfig)
 # env(); this list is what /healthz shows, what startup logs, and what tests/test_settings.py
 # holds every env() call and .env.example to, so a new setting can't go unlisted.
 SETTINGS = [
-    ("OPENAI_BASE_URL", "https://api.openai.com/v1", "chat provider, any OpenAI-compatible URL", False),
-    ("OPENAI_API_KEY", "", "key for the default provider (keys saved in the UI win)", True),
-    ("OPENAI_MODEL", "gpt-4o", "default chat model", False),
     ("OPENAI_TEMPERATURE", "", "blank = not sent", False),
     ("OPENAI_MAX_TOKENS", "", "blank = provider default", False),
     ("OPENAI_TIMEOUT", "300", "seconds per call", False),
     ("SEND_IMAGES", "true", "send reference images to the model", False),
     ("AGENT_MAX_STEPS", "12", "model calls per agent turn", False),
     ("REFERENCES_MODE", "full", "full | list", False),
-    ("IMAGE_MODEL", "", "default image model", False),
     ("IMAGE_SIZE", "1024x1024", "default image size", False),
-    ("IMAGE_BASE_URL", "", "image host, if not the chat host", False),
-    ("IMAGE_API_KEY", "", "key for IMAGE_BASE_URL", True),
-    ("OPENROUTER_API_KEY", "", "OpenRouter key for the renderer", True),
     ("LETTERING_PT", "7.5", "ASCII previews: lettering size", False),
     ("PAGE_TRIM", "6.625x10.25", "page trim in inches", False),
     ("RENDER_WORKERS", "", "pages drawn at once", False),
@@ -228,8 +202,8 @@ SETTINGS = [
     ("CAMPAIGNS_DIR", "", "campaigns folder, if not ./campaigns", False),
     ("LOGS_DIR", "", "logs folder, if not ./logs", False),
     ("DEBUG_DIR", "", "debug folder, if not ./debug", False),
-    ("SECRETS_DIR", "", "saved keys folder, if not ./secrets", False),
-    ("STATE_DIR", "", "job records folder, if not ./state", False),
+    ("STATE_DIR", "", "job records and the worlds' locked keys, if not ./state", False),
+    ("WRITERS_ROOM_SECRET", "", "locks each world's API key (or WRITERS_ROOM_SECRET_FILE)", True),
 ]
 
 

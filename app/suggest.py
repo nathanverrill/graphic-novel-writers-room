@@ -18,7 +18,7 @@ import math
 import re
 import time
 
-from . import artcheck, lettering, projects, prompts, proof, render, review, usage
+from . import artcheck, lettering, llm, projects, prompts, proof, render, review, usage
 from .config import AGENTS_DIR
 
 MODEL = artcheck.CONFIRM_MODEL
@@ -272,9 +272,9 @@ def get(slug, n):
 
 
 def _ask(slug, n, spec, art, rects, last=None, notes=(), retry=None):
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key")
+        raise ValueError(llm.NO_KEY)
     words = _words(spec)
     k, panels = 0, []
     for t in spec.get("tiers") or []:

@@ -635,7 +635,7 @@ def plan(slug):
             seconds += max([est.get(i, 0) for i in g] or [0])
         seconds += sum(v for i, v in est.items() if not any(i in g for g in groups))
         out.append({"step": step, "title": TITLES[step], "phase": phase["id"], "does": does,
-                    "agents": [{"id": r.id, "title": r.title, "model": r.config().public().get("model"),
+                    "agents": [{"id": r.id, "title": r.title, "model": r.config(slug).public().get("model"),
                                 "parallel": any(r.id in g for g in groups)} for r in who],
                     "seconds": seconds, "stop": step in STOPS, "optional": step == "page1",
                     "note": {"page1": "Only if you ask for a proof first.",
@@ -650,7 +650,7 @@ def plan(slug):
                     "does": "You draw the pages from the packets and upload the art. The Letterer checks every "
                             "balloon against the real page, and the room draws the words over the art.",
                     "agents": [{"id": "letterer", "title": letterer.title,
-                                "model": letterer.config().public().get("model"), "parallel": False}],
+                                "model": letterer.config(slug).public().get("model"), "parallel": False}],
                     "seconds": room.estimates([letterer]).get("letterer", 0), "stop": False, "optional": False,
                     "note": "Runs from the Lettering tab, page by page as the art comes in."})
     return out

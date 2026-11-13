@@ -5,8 +5,9 @@
 #       -f docker-compose.yml -f docker-compose.instance.yml up -d --build
 #
 # Its data lives in instances/<INSTANCE>/ (campaigns, agents, pricing.json, sheets-characters,
-# debug). Make that folder first, copied from the first instance or empty. The secrets folder
-# is shared read-only: same keys, no writes. Its SeaweedFS and OpenSearch volumes come from
+# debug). Make that folder first, copied from the first instance or empty. Each world's API key is
+# in the instance's own state/, set in its website. The secrets folder (Sheets, Art only)
+# is shared read-only. Its SeaweedFS and OpenSearch volumes come from
 # the project name (-p), so its index and ledger are its own; their ports are not published.
 services:
   app:
@@ -15,7 +16,6 @@ services:
       - ./instances/${INSTANCE:-two}/agents:/app/agents
       - ./instances/${INSTANCE:-two}/campaigns:/app/campaigns
       - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
-      - ${SECRETS_PATH:-./secrets}:/app/secrets:ro
       - ./instances/${INSTANCE:-two}/debug:/app/debug
       - ./instances/${INSTANCE:-two}/state:/app/state
   seaweedfs:

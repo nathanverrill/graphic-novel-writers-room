@@ -69,8 +69,9 @@ The fastest path, with Docker:
 ```sh
 git clone https://github.com/nathanverrill/graphic-novel-writers-room
 cd graphic-novel-writers-room
-cp .env.example .env      # set OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL - any OpenAI-compatible provider
+export WRITERS_ROOM_SECRET="<a long random string>"   # locks each world's API key; keep it in your shell profile
 docker compose up -d --build
+# then open a book and set its endpoint and key under "AI Config" (top right)
 ```
 
 Open http://localhost:8000 and:
@@ -473,8 +474,8 @@ it, and every finished round is kept under the desk's `previous/`.
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env        # set OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL
-.venv/bin/uvicorn app.main:app --reload
+export WRITERS_ROOM_SECRET="<a long random string>"
+.venv/bin/uvicorn app.main:app --reload     # then set a book's endpoint and key in its AI Config
 ```
 
 Open http://localhost:8000.
@@ -488,13 +489,15 @@ To try it with no key and no bill, use the mock endpoint (it fakes chat, images 
 
 ```sh
 .venv/bin/python tests/mock_openai.py &
-OPENAI_BASE_URL=http://localhost:8765/v1 OPENAI_MODEL=gpt-4o IMAGE_MODEL=gpt-image-1 .venv/bin/uvicorn app.main:app
+.venv/bin/uvicorn app.main:app
 ```
+
+Then, in a book's AI Config, set the endpoint to `http://localhost:8765/v1` and any key.
 
 ## Docker
 
 ```sh
-cp .env.example .env              # your provider settings
+cp .env.example .env              # optional tuning; no AI endpoint or key goes here
 docker compose up -d --build      # http://localhost:8000
 ```
 
@@ -527,11 +530,11 @@ the credentials with `S3_ACCESS_KEY` / `S3_SECRET_KEY` in `.env` before the firs
 containers read them. Without Docker, leave `S3_ENDPOINT` unset and the ledger stays a plain
 file in `logs/`.
 
-To use a model server running on your machine (Ollama, LM Studio), use
-`http://host.docker.internal:11434/v1` as the base URL, not `localhost`.
+To use a model server running on your machine (Ollama, LM Studio), set a world's endpoint to
+`http://host.docker.internal:11434/v1` in its AI Config, not `localhost`.
 
-To use the fake provider, set `OPENAI_BASE_URL=http://mock:8765/v1` in `.env` and run
-`docker compose --profile mock up -d`.
+To use the fake provider, run `docker compose --profile mock up -d` and pick **Fake provider
+(mock)** as a world's endpoint.
 
 After changing `.env`, run `docker compose up -d` again to apply it.
 
@@ -1337,26 +1340,35 @@ agents/
   than dealt: a writer asks when the obvious version of a beat is the one it keeps writing, and
   a writer who isn't stuck pays nothing. The draw shows in the live feed.
 
+## Each world's AI Config
+
+Every world (book) sets its own model **endpoint**, **API key** and **default models** in the
+website: open the book, then **AI Config** at the top right (`/ai?p=<book>`). Nothing about an
+AI endpoint is set in `.env` or a config file. Two worlds can use different endpoints and keys.
+
+- The endpoint is any OpenAI-compatible URL, OpenRouter by default. It must be `https://`, or
+  plain `http://` only for a server on this machine or this compose network (Ollama, the mock).
+- A key is tested with the endpoint before it is kept. It is stored encrypted in
+  `state/ai.sqlite`, never in the world's folder, locked with the instance secret
+  `WRITERS_ROOM_SECRET` (or `WRITERS_ROOM_SECRET_FILE`, a Docker secret). It is never shown
+  again, only its last four characters, and never logged.
+- **Changing the endpoint clears the key**, so a key is never sent to a host it wasn't saved for.
+- A 401 or 403 from the endpoint marks the key as not working, and every page in that world shows
+  a banner with **Set key**.
+- On OpenRouter the page shows what's left on the key. Every endpoint shows what the world has
+  spent, from the usage ledger.
+- Three default models: **art** (what draws the pages), **fast** and **thoughtful**. An agent
+  with no model of its own uses its tier's default.
+
 ## Per-agent settings
 
-Click **Model** on an agent's card. Up front: **provider** (OpenAI, OpenRouter, Anthropic,
-Gemini, Groq, Together, Mistral, DeepSeek, Ollama, LM Studio, or a custom URL), **API key**
-and **model** — with **Load models** (the provider's own list), **Test connection**, and
-**Use this provider & model for all agents**. **Show advanced** reveals everything else.
+Click **Model** on an agent's card: its **tier** (fast or thoughtful) and, if it should have one,
+its own **model**, with **Load models** (the world's endpoint's list), **Test** (one tiny call in
+the current book) and **Use this model & tier for all agents**. **Show advanced** reveals
+everything else. The endpoint and key are not here: they are the world's.
 
-**No key yet?** The room's **no API key** warning is a button: paste an OpenRouter key there,
-it is checked with OpenRouter, and every role, the renderer, Art and Sheets use it.
-
-**Keys are saved per provider**, in `secrets/keys.json` (git-ignored, owner-only, mounted into
-the container). One OpenRouter key serves every agent — and every model — on OpenRouter, and a
-key can never follow an agent to a different host. Keys are never shown again, logged, or
-written to `agent.json` / `run.json`. Only agents on the default provider fall back to
-`OPENAI_API_KEY` from `.env`. For a different key on one agent, set **Key from env var
-instead** in the advanced settings. The app listens on `127.0.0.1` only, because anyone who
-can reach it can use your keys.
-
-**Each agent's `agents/<id>/agent.json` is committed** and holds its provider, model and
-**tuned defaults for that kind of agent** — no keys. Its `_why` note (shown in the advanced
+**Each agent's `agents/<id>/agent.json` is committed** and holds its tier, its own model if it
+has one, and **tuned defaults for that kind of agent**: no host, no key. Its `_why` note (shown in the advanced
 view) explains them:
 
 | Agent | Temp | Max tokens | Why |
@@ -1376,19 +1388,19 @@ view) explains them:
 | Cold Reader, Second Cold Reader | 0.3 | 24,000 | the whole script, read cold; the second from a model family the picked writer does not use, so the two disagree for real |
 | Analyst | 0.3 | 24,000 | the book as its audience, partner and backer would meet it |
 
-Blank or `null` fields use the `.env` defaults; keys starting with `_` are comments. When the
+Blank or `null` fields use the defaults (the world's model for the tier); keys starting with `_` are comments. When the
 UI changes a setting, the change shows up in `git diff`.
 
 | Field | Meaning |
 |---|---|
-| `base_url`, `model` | Provider and model (usually set in the UI). |
-| `api_key_env` | Optional: the **name** of an env var holding this agent's key, instead of the provider's saved key. |
+| `tier` | `fast` or `thoughtful` (default): which of the world's default models it uses. |
+| `model` | Its own model, over the tier default (usually set in the UI). Must exist on the world's endpoint. |
 | `temperature`, `max_tokens` | Sent with every chat request. Models that reject them (e.g. reasoning models) are handled: `temperature` is dropped and `max_tokens` becomes `max_completion_tokens`, remembered per model. |
 | `extra` | Merged into the chat request body (`top_p`, `reasoning_effort`, …). |
 | `max_steps`, `timeout`, `send_images` | Loop length, request timeout in seconds, and whether reference images are sent. |
 | `tools` | Which tools from `agents/tools/` this agent may call — `list_artifacts`, `read_artifact`, `search`, `provoke`, `write_artifact`, `generate_image`, `finish`. Empty means all it can use. |
 | `references` | Script Coordinator only: `"full"` (the chosen library files go into every call) or `"list"` (names and sizes only, read on demand). |
-| `generate_images`, `image_*` | Image generation (art room). With no `image_base_url`, images use the chat provider and key (or `IMAGE_BASE_URL` / `IMAGE_API_KEY` if set). |
+| `generate_images`, `image_*` | Image generation (art room), on the world's endpoint and key; with no `image_model`, the world's art model. |
 
 A bad `agent.json` is flagged on the card and blocks runs that include that agent.
 

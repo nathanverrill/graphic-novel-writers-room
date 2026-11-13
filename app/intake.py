@@ -432,7 +432,7 @@ class Intake:
 
     def __init__(self, role, version, emit, should_stop=lambda: False, mode=None):
         self.role = role
-        self.cfg = role.config()
+        self.cfg = role.config(version.slug)
         self.version = version
         self.slug = version.slug
         self._emit = emit

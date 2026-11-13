@@ -37,10 +37,9 @@ import time
 import urllib.error
 import urllib.request
 
-from . import artcheck, config, evalset, keypages, keys, lettering, projects, prompts, thumbnails, usage
+from . import aiconfig, artcheck, evalset, keypages, lettering, projects, prompts, thumbnails, usage
 
-MODELS = {"sunburst": "openai/gpt-image-2.5-sunburst"}   # the only drawing model (Gemini dropped 2026-10-17: its pages looked cheap)
-OPENROUTER = "https://openrouter.ai/api/v1"
+MODELS = {"sunburst": "the world's art model"}   # drawing tags: the folder a model's pages go in. The model itself is the world's (art_model)
 MAX_REFS = 6            # the plate, then the page's key art, then up to four locks
 WORKERS = int(os.getenv("RENDER_WORKERS") or 8)   # pages at a time, per model; the provider's rate limit is the ceiling
 TIMEOUT = 300
@@ -149,8 +148,14 @@ def references(slug, tag, spec, ctx):
 
 # ---- one page --------------------------------------------------------------------------------
 
-def api_key():
-    return config.env("OPENROUTER_API_KEY") or keys.get(OPENROUTER)
+def api_key(slug):
+    """The world's Access (endpoint and key), or None: app/aiconfig.py."""
+    return aiconfig.access(slug)
+
+
+def art_model(slug):
+    """The world's art model (its AI Config); the tag is only the folder its pages go in."""
+    return aiconfig.model(slug, "art")
 
 
 def data_url(path):
@@ -158,19 +163,19 @@ def data_url(path):
 
 
 def generate(model, prompt, refs, key):
-    """One image from OpenRouter's images endpoint, with reference images. Returns (bytes, cost)."""
+    """One image from the world's images endpoint, with reference images. `key` is the world's
+    Access. Returns (bytes, cost)."""
     payload = {"model": model, "prompt": prompt}
     if refs:
         payload["input_references"] = [{"type": "image_url", "image_url": {"url": data_url(p)}} for _, p in refs]
-    req = urllib.request.Request(f"{OPENROUTER}/images", data=json.dumps(payload).encode(),
-                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                                          "HTTP-Referer": "https://github.com/writers-room", "X-Title": "render"})
+    req = aiconfig.request(key, aiconfig.image_path(key.base), payload, "render")
     for attempt in (1, 2):
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
                 result = json.loads(r.read())
             break
         except urllib.error.HTTPError as e:
+            aiconfig.noticed(key, e.code)
             raise RuntimeError(f"HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
         except (ConnectionResetError, TimeoutError, urllib.error.URLError) as e:
             if attempt == 2:
@@ -232,7 +237,7 @@ def page(slug, tag, spec, ctx, key):
     _update(slug, tag, n, state="drawing", stage="drawing", attempt=1, job="", refs=[str(p.name) for _, p in refs],
             started=time.time())
     try:
-        art, report, cost = artcheck.draw_checked(lambda text, r: generate(MODELS[tag], text, r, key),
+        art, report, cost = artcheck.draw_checked(lambda text, r: generate(art_model(slug), text, r, key),
                                                   prompt_for(spec, ctx, refs), refs, key, lettered=sfx or False,
                                                   stage=stager(slug, tag, n), keep=evalset.keeper(slug, "page", n))
         d = folder(slug, tag, "art")
@@ -249,12 +254,12 @@ def page(slug, tag, spec, ctx, key):
             proof.first_version(slug, n)
         seconds = round(time.time() - _page_started(slug, tag, n))
         _update(slug, tag, n, state="done", stage=None, seconds=seconds)
-        usage.ledger(slug, "renderer", "page", MODELS[tag], cost, seconds, page=n,
+        usage.ledger(slug, "renderer", "page", art_model(slug), cost, seconds, page=n,
                      tries=len(report["attempts"]), check_pass=report["pass"],
                      problems=[p.get("what", "")[:120] for p in report["problems"]])
     except Exception as e:      # noqa: BLE001 - one page failing never stops the book
         _update(slug, tag, n, state="failed", error=str(e)[:400])
-        usage.ledger(slug, "renderer", "page", MODELS[tag], None, None, page=n, error=str(e)[:300])
+        usage.ledger(slug, "renderer", "page", art_model(slug), None, None, page=n, error=str(e)[:300])
 
 
 def stager(slug, tag, n):
@@ -353,9 +358,7 @@ def book(slug):
 
 def start(slug, tags=None, pages=None, redo=False):
     """Draw the book with each model, in the background. Pages already drawn are kept unless redo."""
-    key = api_key()
-    if not key:
-        raise ValueError("no OpenRouter key: save one in the room's model settings")
+    key = aiconfig.require(slug)
     from . import proof
     closed = proof.closed(slug)
     specs = [s for s in book(slug) if (not pages or s["page"] in pages) and s["page"] not in closed]
@@ -433,7 +436,7 @@ def place_lettering(slug, tag, pages=None, redo=False, tails_only=False):
     and points each tail at its speaker. Written into layouts.md as x/y and tail_x/tail_y
     (percent of the panel), so lettering again costs nothing and the editor can still move them.
     redo=False leaves items already placed; tails_only=True moves no balloon, only aims the tails. {page: result}."""
-    key = api_key()
+    key = api_key(slug)
     specs = {s["page"]: s for s in book(slug)}
     todo = sorted(int(p) for p in (pages or specs))
     ctx = prompts.context(slug)

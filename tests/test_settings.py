@@ -7,7 +7,7 @@ from app import config
 ROOT = Path(__file__).resolve().parent.parent
 CALL = re.compile(r'(?:\benv|env_int|env_float|os\.getenv|os\.environ\.get)\(\s*["\']([A-Z][A-Z0-9_]+)["\']')
 # set by the build or the deploy, not by a person editing .env
-NOT_IN_EXAMPLE = {"GIT_SHA", "AGENTS_DIR", "CAMPAIGNS_DIR", "LOGS_DIR", "DEBUG_DIR", "SECRETS_DIR", "STATE_DIR", "SHEETS_URL", "ART_URL", "SHEETS_CHARACTERS", "RENDER_WORKERS", "FINAL_WORKERS"}
+NOT_IN_EXAMPLE = {"GIT_SHA", "AGENTS_DIR", "CAMPAIGNS_DIR", "LOGS_DIR", "DEBUG_DIR", "STATE_DIR", "SHEETS_URL", "ART_URL", "SHEETS_CHARACTERS", "RENDER_WORKERS", "FINAL_WORKERS"}
 
 
 def used():
@@ -31,8 +31,8 @@ def test_example_env_lists_every_setting():
 
 
 def test_report_masks_secrets(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-real-key")
-    assert config.settings_report()["OPENAI_API_KEY"] == "set"
+    monkeypatch.setenv("WRITERS_ROOM_SECRET", "a-real-secret")
+    assert config.settings_report()["WRITERS_ROOM_SECRET"] == "set"
 
 
 def test_localhost_in_container_is_flagged(monkeypatch):
@@ -44,11 +44,11 @@ def test_localhost_in_container_is_flagged(monkeypatch):
 
 def test_key_from_file(monkeypatch, tmp_path):
     (tmp_path / "k").write_text("sk-from-file\n")
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    monkeypatch.setenv("OPENROUTER_API_KEY_FILE", str(tmp_path / "k"))
-    assert config.env("OPENROUTER_API_KEY") == "sk-from-file"
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-env")         # the variable itself wins
-    assert config.env("OPENROUTER_API_KEY") == "sk-env"
+    monkeypatch.delenv("WRITERS_ROOM_SECRET", raising=False)
+    monkeypatch.setenv("WRITERS_ROOM_SECRET_FILE", str(tmp_path / "k"))
+    assert config.env("WRITERS_ROOM_SECRET") == "sk-from-file"
+    monkeypatch.setenv("WRITERS_ROOM_SECRET", "sk-env")         # the variable itself wins
+    assert config.env("WRITERS_ROOM_SECRET") == "sk-env"
 
 
 if __name__ == "__main__":

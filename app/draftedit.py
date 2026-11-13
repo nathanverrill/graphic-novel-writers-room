@@ -215,7 +215,7 @@ class DraftEdit:
 
     def __init__(self, role, version, emit, should_stop=lambda: False):
         self.role, self.version, self.slug = role, version, version.slug
-        self.cfg = role.config()
+        self.cfg = role.config(self.slug)
         self.emit = emit
         self.should_stop = should_stop
         self.log = CallLogger(version, role.id, emit)

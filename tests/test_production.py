@@ -294,7 +294,7 @@ assert "not his design" in keypages.images(kslug)[0][0] and "not his design" in 
 print("4g. key pages: mapped, their words held in the script, their look sent along, the canon winning where noted: ok")
 
 # 4h. the renderer: each model's own locks, the plate, the key art; one bad page never stops the book
-from app import render
+from app import aiconfig, render
 sheets = tmp.parent / "sheets"
 locks_dir = projects.campaign_dir(kslug) / "style" / "locks"
 for d, f in (("alex-phantum-gemini", "lock.png"), ("cassian-lock-gemini", "lock.png"),
@@ -321,13 +321,14 @@ real_gen, real_letter = render.generate, render.letter
 render.generate = lambda model, prompt, refs, key: calls.append((model, prompt)) or (b"art", 0.04)
 render.letter = lambda art, spec, ctx: art + b"+letters"
 try:
-    render.page(kslug, "gemini", spec, ctx, "key")
+    fake = aiconfig.Access(kslug, "http://127.0.0.1:9", "key")   # nothing listens there: the art check is unavailable
+    render.page(kslug, "gemini", spec, ctx, fake)
     assert (render.folder(kslug, "gemini", "art") / "p02.png").read_bytes() == b"art"
     assert (render.folder(kslug, "gemini", "lettered") / "p02.png").read_bytes() == b"art+letters"
     assert render.status(kslug)["models"]["gemini"]["pages"]["2"]["state"] == "done"
     assert "The attached images, in order" in calls[0][1] and "not his design" in calls[0][1]
     render.generate = lambda *a: (_ for _ in ()).throw(RuntimeError("HTTP 500 boom"))
-    render.page(kslug, "sunburst", spec, ctx, "key")
+    render.page(kslug, "sunburst", spec, ctx, fake)
     assert render.status(kslug)["models"]["sunburst"]["pages"]["2"]["state"] == "failed"
 finally:
     render.generate, render.letter = real_gen, real_letter

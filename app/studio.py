@@ -26,7 +26,7 @@ import shutil
 import threading
 import time
 
-from . import artcheck, config, evalset, jobs, magic, openitems, phases, projects, render, review, riff, room, storydesk, thumbnails, usage
+from . import artcheck, llm, config, evalset, jobs, magic, openitems, phases, projects, render, review, riff, room, storydesk, thumbnails, usage
 from .agents import load_roles
 
 TAG = "sunburst"
@@ -189,7 +189,7 @@ def say(slug, text):
     text = (text or "").strip()
     if not text:
         raise ValueError("say something")
-    key = riff._key()
+    key = riff._key(slug)
     hist = chat_history(slug)
     hist.append({"role": "user", "content": text[:60_000], "t": time.time()})
     msgs = [{"role": m["role"], "content": m["content"][:20_000]} for m in hist[-30:]]
@@ -295,8 +295,8 @@ def save_lock(slug, name, look=None, data=None, draw=True):
     """A character's lock: an image as it is, or words that Sunburst draws from. The words are
     also saved as material (input/<name>-look.md), so the room writes the character to match."""
     name = (name or "").strip()[:60]
-    if draw and not data and (look or "").strip() and not render.api_key():
-        raise ValueError("no OpenRouter key: add one in the room, or save the words without drawing")
+    if draw and not data and (look or "").strip() and not render.api_key(slug):
+        raise ValueError(llm.NO_KEY + ", or save the words without drawing")
     d = _lock_dir(slug, name)
     d.mkdir(parents=True, exist_ok=True)
     (d / "name.txt").write_text(name + "\n")
@@ -322,9 +322,9 @@ def save_lock(slug, name, look=None, data=None, draw=True):
 def redraw_lock(slug, folder, note=""):
     """Sunburst draws the character from their words, art-checked. The first drawing becomes the
     lock; after that each one waits as a candidate to keep or discard."""
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key")
+        raise ValueError(llm.NO_KEY)
     d = projects.campaign_dir(slug) / LOCKS_DIR / storydesk._safe(folder)
     look = (d / "look.md").read_text().strip() if (d / "look.md").is_file() else ""
     if not look:
@@ -353,10 +353,10 @@ def redraw_lock(slug, folder, note=""):
         try:
             t0 = time.time()
             art, report, cost = artcheck.draw_checked(
-                lambda text, r: render.generate(render.MODELS[TAG], text, r, key), prompt, refs, key,
+                lambda text, r: render.generate(render.art_model(slug), text, r, key), prompt, refs, key,
                 script=f"A character lock: one full-body figure of {name}, no text.\n\nLook: {look}", lettered=False,
                 keep=evalset.keeper(slug, "lock", character=name))
-            usage.ledger(slug, "studio", "lock", render.MODELS[TAG], cost, time.time() - t0,
+            usage.ledger(slug, "studio", "lock", render.art_model(slug), cost, time.time() - t0,
                          character=name, tries=len(report["attempts"]), check_pass=report["pass"])
             if storydesk._img(d):
                 (d / "candidates").mkdir(parents=True, exist_ok=True)
@@ -467,7 +467,7 @@ def start_run(slug, budget, fresh=False):
         raise ValueError("set a budget above $0")
     if running(slug):
         raise RuntimeError("this book is already being worked on")
-    render.api_key() or riff._key()
+    riff._key(slug)
     steps = where(slug)
     if fresh and "intake" not in steps:
         steps = ["development", "audition", "preview", "writing", "coldread", "analysis", "execution", "drawing"]
@@ -672,9 +672,9 @@ def _draw(slug, steps):
 
 
 def _draw_pages(slug, pages, redo=False):
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key")
+        raise ValueError(llm.NO_KEY)
     specs = {s["page"]: s for s in render.book(slug)}
     from . import prompts
     ctx = {**prompts.context(slug), "slug": slug, "lettering": "layer"}
@@ -737,7 +737,7 @@ def state(slug):
             "files": files(slug), "locks": locks(slug), "run": run_state(slug), "next": [TITLES[s] for s in where(slug)],
             "pages": pages(slug), "settings": {"pages": review.settings(slug).get("pages")},
             "versions": versions(slug), "chapters": chapters(slug), "cost_page": COST_PAGE,
-            "has_key": bool(render.api_key())}
+            "has_key": bool(render.api_key(slug))}
 
 
 def set_pages(slug, n):
@@ -1123,7 +1123,7 @@ def page_say(slug, n, text, texts=None, delete=None):
     from . import proof
     proof.check_editing(slug, n)
     _check_free(slug, n)
-    key = riff._key()
+    key = riff._key(slug)
     from . import easy
     kept = _art(slug, "art", n).is_file()
     if kept:
@@ -1294,12 +1294,12 @@ def _letter_with_model(slug, n, note, key):
     try:
         t0 = time.time()
         img, report, cost = artcheck.draw_checked(
-            lambda text, r: render.generate(render.MODELS[TAG], text, r, key), prompt, refs, key,
+            lambda text, r: render.generate(render.art_model(slug), text, r, key), prompt, refs, key,
             script=lines, lettered=True, stage=render.stager(slug, TAG, n), keep=evalset.keeper(slug, "letter", n))
         d = render.folder(slug, TAG, "lettered-model")
         d.mkdir(parents=True, exist_ok=True)
         (d / f"p{n:02d}.png").write_bytes(img)
-        usage.ledger(slug, "studio", "page-letter", render.MODELS[TAG], cost, time.time() - t0, page=n,
+        usage.ledger(slug, "studio", "page-letter", render.art_model(slug), cost, time.time() - t0, page=n,
                      tries=len(report["attempts"]), check_pass=report["pass"])
         return cost
     finally:
@@ -1310,9 +1310,9 @@ def _letter_with_model(slug, n, note, key):
 def reletter(slug, n, note, kept=False):
     """Letter page n again with Sunburst after its words changed, in the background."""
     from . import easy
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key")
+        raise ValueError(llm.NO_KEY)
     jk = (slug, n)
     if not kept:
         easy._keep_copy(slug, [n])
@@ -1357,9 +1357,9 @@ def final_letter(slug, pages):
     being busy (429, or OpenRouter's in-flight budget) waits and goes again, twice at most; once the
     account is out of credits the run stops, and the pages not started say so."""
     from . import easy, proof
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key")
+        raise ValueError(llm.NO_KEY)
     raise ValueError(SUNBURST_OFF)
     lk = set(proof.status(slug)["approved"])
     pages = sorted({int(p) for p in pages})
@@ -1443,9 +1443,9 @@ def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
     kept. The proof's overlay is put back over the new art; Sunburst letters it only with letter=True."""
     from . import easy, prompts, proof
     proof.check_editing(slug, n)
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key")
+        raise ValueError(llm.NO_KEY)
     art = _art(slug, "art", n)
     if not art.is_file():
         raise ValueError("the page isn't drawn yet")
@@ -1475,14 +1475,14 @@ def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
         t0 = time.time()
         try:
             img, report, cost = artcheck.draw_checked(
-                lambda text, r: render.generate(render.MODELS[TAG], text, r, key), prompt, refs, key,
+                lambda text, r: render.generate(render.art_model(slug), text, r, key), prompt, refs, key,
                 script=f"{_script_of(slug, n)}\n\nThis drawing is a fix of the page: {note}", lettered=sfx or False,
                 stage=render.stager(slug, TAG, n), keep=evalset.keeper(slug, "fix", n))
             art.write_bytes(img)
             proof.keep_drawing(slug, n, "redrawn")
             render._update(slug, TAG, n, cost=cost, error=None, sfx_art=bool(sfx),
                            check={"pass": report["pass"], "problems": report["problems"], "tries": len(report["attempts"])})
-            usage.ledger(slug, "studio", "page-fix", render.MODELS[TAG], cost, time.time() - t0, page=n,
+            usage.ledger(slug, "studio", "page-fix", render.art_model(slug), cost, time.time() - t0, page=n,
                          tries=len(report["attempts"]), check_pass=report["pass"])
             render.after_drawing(slug, TAG, n)      # the overlay files, balloons where the user placed them
             if letter:
@@ -1564,7 +1564,7 @@ def lay_out_page(slug, n):
     jk = (slug, n)
     if (_layout_jobs.get(jk) or {}).get("state") == "running":
         raise ValueError("this page is already being laid out")
-    key = riff._key()
+    key = riff._key(slug)
     _layout_jobs[jk] = {"state": "running", "started": time.time()}
     md = projects.read_artifact(slug, "layouts.md") or ""
     near = sorted({s["page"] for s in render.book(slug)}, key=lambda p: abs(p - n))[:2]

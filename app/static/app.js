@@ -43,32 +43,8 @@ async function loadConfig() {
   const c = await api("/api/config");
   state.defaults = c;
   $("#config").innerHTML =
-    `defaults: <b>${esc(c.model)}</b> @ ${esc(c.base_url)} · ` +
-    (c.openrouter_key_set || c.api_key_set ? "key set"
-      : `<button type="button" class="keyfix" id="key-add">no API key: add one</button>`) +
-    ` · image model ${c.image_model ? `<b>${esc(c.image_model)}</b>` : "none"}` +
-    ` · data: ${c.storage ? `<b>${esc(c.storage)}</b>` : "local files"}`;
-  const add = $("#key-add");
-  if (add) add.onclick = keyForm;
-}
-
-// the OpenRouter key, pasted once at the top of the room: every role and tool uses it
-function keyForm() {
-  $("#config").innerHTML = `<form id="key-form" class="keyform" autocomplete="off">
-      <label>OpenRouter API key <input id="key-value" type="password" autocomplete="new-password" placeholder="sk-or-…" required></label>
-      <button type="submit">Save</button> <button type="button" class="ghost" id="key-cancel">Cancel</button>
-      <span id="key-msg"></span></form>`;
-  $("#key-value").focus();
-  $("#key-cancel").onclick = loadConfig;
-  $("#key-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const m = $("#key-msg");
-    m.className = ""; m.textContent = "Checking with OpenRouter…";
-    try {
-      await api("/api/keys/openrouter", { method: "POST", body: { key: $("#key-value").value } });
-      await loadConfig(); await loadRoles();
-    } catch (err) { m.className = "bad"; m.textContent = String(err.message || err); }
-  };
+    (state.project ? `<a href="/ai?p=${encodeURIComponent(state.project)}">AI Config for ${esc(state.project)}</a> · ` : "") +
+    `data: ${c.storage ? `<b>${esc(c.storage)}</b>` : "local files"}`;
 }
 
 async function loadRoles() {
@@ -84,7 +60,7 @@ async function loadRoles() {
       <div class="meta">${r.assets.guides.length} guides · ${r.assets.images.length} images${r.context === "minimal" ? " · cold read" : ""}</div>
       <div class="meta">${r.tools.length} tools: ${r.tools.map(esc).join(", ") || "none"}</div>
       ${r.config_error ? `<div class="cfg-error">agent.json: ${esc(r.config_error)}</div>` : `
-      <div class="model" title="${esc(r.config.base_url)}">${esc(r.config.model)}${r.config.temperature != null ? ` · t=${r.config.temperature}` : ""}${r.config.api_key_set ? "" : " · no key"}</div>
+      <div class="model">${r.config.model ? esc(r.config.model) : `the world's ${esc(r.config.tier)} model`}${r.config.temperature != null ? ` · t=${r.config.temperature}` : ""}</div>
       ${r.config.generate_images ? `<div class="model">images: ${r.config.image_model ? esc(r.config.image_model) : "<span class='cfg-error'>no image_model</span>"}</div>` : ""}`}
       <div class="status">idle</div>
       <div class="spend"></div>
@@ -160,7 +136,7 @@ function inspectRole(id) {
     <p>${esc(r.mission)}</p>
     <p class="path">reads: ${r.reads.join(", ") || "—"}<br>writes: ${r.outputs.join(", ")}</p>
     <p><button class="ghost" data-settings="${r.id}">Model settings</button>
-      <span class="path">${r.config_error ? esc(r.config_error) : `${esc(r.config.model)} @ ${esc(r.config.base_url)}`}</span></p>
+      <span class="path">${r.config_error ? esc(r.config_error) : (r.config.model ? esc(r.config.model) : `the world's ${esc(r.config.tier)} model`)}</span></p>
     ${assetBlock(r.id, r.assets)}
     ${r.shares ? `<h2 style="margin-top:1.5rem">Shared with the other writer</h2>${assetBlock(r.shares, r.shared_assets)}` : ""}
     <h2 style="margin-top:1.5rem">Shared with every agent</h2>
@@ -1682,34 +1658,7 @@ $("#rv-final").onclick = () => submitReview("finalize");
 
 // ---- per-agent model settings ------------------------------------------------------
 
-const PROVIDERS = [
-  ["OpenAI", "https://api.openai.com/v1"],
-  ["OpenRouter", "https://openrouter.ai/api/v1"],
-  ["Anthropic", "https://api.anthropic.com/v1"],
-  ["Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"],
-  ["Groq", "https://api.groq.com/openai/v1"],
-  ["Together", "https://api.together.xyz/v1"],
-  ["Mistral", "https://api.mistral.ai/v1"],
-  ["DeepSeek", "https://api.deepseek.com/v1"],
-  ["Ollama (this machine)", "http://host.docker.internal:11434/v1"],
-  ["LM Studio (this machine)", "http://host.docker.internal:1234/v1"],
-  ["Fake provider (mock)", "http://mock:8765/v1"],
-];
-
-function providerOptions(current) {
-  const known = PROVIDERS.some(([, url]) => url === current);
-  return `<option value="">Default (.env)</option>` +
-    PROVIDERS.map(([name, url]) => `<option value="${url}" ${url === current ? "selected" : ""}>${name}</option>`).join("") +
-    `<option value="custom" ${current && !known ? "selected" : ""}>Custom URL…</option>`;
-}
-
 const host = (url) => { try { return new URL(url).host; } catch { return url || ""; } };
-
-function keyPlaceholder(source, provider) {
-  if (source === "saved") return `•••••••• saved for ${host(provider)} — type to replace`;
-  if (source?.startsWith("env:")) return `from $${source.slice(4)} — type to save a key for ${host(provider)}`;
-  return `no key for ${host(provider)} — paste one`;
-}
 
 function field(label, name, value, placeholder, type = "text", extra = "") {
   return `<label class="sf"><span>${label}</span><input name="${name}" type="${type}" value="${value ?? ""}"
@@ -1729,26 +1678,23 @@ function openSettings(id, message) {
   const s = r.settings;
   const d = state.defaults || {};
   const json = (v) => (v && Object.keys(v).length ? esc(JSON.stringify(v)) : "");
-  const custom = s.base_url && !PROVIDERS.some(([, u]) => u === s.base_url);
+  const world = state.project;
   $("#role-detail").innerHTML = `
     <h2>${esc(r.title)} — model</h2>
     <form id="settings-form" class="settings-form" autocomplete="off">
-      <label class="sf"><span>Provider</span><select name="provider">${providerOptions(s.base_url)}</select></label>
-      <label class="sf" ${custom ? "" : "hidden"}><span>Base URL</span>
-        <input name="base_url" value="${esc(s.base_url ?? "")}" placeholder="https://…/v1"></label>
-      <label class="sf"><span>API key</span>
-        <input name="api_key" type="password" autocomplete="new-password" placeholder="${esc(keyPlaceholder(s.key_source, s.provider))}"></label>
-      ${s.key_source === "saved" ? `<label class="sf check"><span></span><span>
-        <input type="checkbox" name="clear_key"> remove the saved key for ${esc(host(s.provider))}</span></label>` : ""}
+      <label class="sf"><span>Tier</span><select name="tier">
+        <option value="thoughtful" ${s.tier !== "fast" ? "selected" : ""}>Thoughtful</option>
+        <option value="fast" ${s.tier === "fast" ? "selected" : ""}>Fast</option></select></label>
       <label class="sf"><span>Model</span><span class="inline">
-        <input name="model" list="model-list" value="${esc(s.model ?? "")}" placeholder="${esc(d.model ?? "")} (default)">
-        <button type="button" class="ghost" data-act="models">Load models</button></span></label>
+        <input name="model" list="model-list" value="${esc(s.model ?? "")}" placeholder="the world's ${esc(s.tier || "thoughtful")} model">
+        <button type="button" class="ghost" data-act="models" ${world ? "" : "disabled"}>Load models</button></span></label>
       <datalist id="model-list"></datalist>
-      <p class="path">Keys are saved per provider, outside git — every agent on ${esc(host(s.provider))} uses the same key.</p>
+      <p class="path">Blank = the world's default for this tier. The endpoint and key are each world's:
+        ${world ? `<a href="/ai?p=${encodeURIComponent(world)}">${esc(world)}'s AI Config</a>` : "pick a book first"}.</p>
       <div class="actions">
         <button type="submit">Save</button>
-        <button type="button" class="ghost" data-act="test">Test connection</button>
-        <button type="button" class="ghost" data-act="apply">Use this provider &amp; model for all agents</button>
+        <button type="button" class="ghost" data-act="test" ${world ? "" : "disabled"}>Test in ${esc(world || "a book")}</button>
+        <button type="button" class="ghost" data-act="apply">Use this model &amp; tier for all agents</button>
         <button type="button" class="ghost" data-act="advanced">${state.showAdvanced ? "Hide" : "Show"} advanced</button>
       </div>
       <p class="path" id="settings-status"></p>
@@ -1778,14 +1724,11 @@ function openSettings(id, message) {
               <code>agents/tools/</code>; write_artifact still refuses any file that is not this
               agent's own output.</small></label>
         </div>
-        ${field("Key from env var instead", "api_key_env", s.api_key_env, "e.g. OPENROUTER_API_KEY")}
         <label class="sf"><span>Extra request fields (JSON)</span>
           <input name="extra" value="${json(s.extra)}" placeholder='e.g. {"top_p": 0.9, "reasoning_effort": "low"}'></label>
         <fieldset><legend class="path">Images (art room)</legend>
           ${triState("Generate images", "generate_images", s.generate_images, false)}
-          ${field("Image base URL", "image_base_url", s.image_base_url, "same provider as chat")}
-          ${field("Image API key", "image_api_key", "", keyPlaceholder(s.image_key_source, s.image_provider), "password", 'autocomplete="new-password"')}
-          ${field("Image model", "image_model", s.image_model, d.image_model || "none")}
+          ${field("Image model", "image_model", s.image_model, "the world's art model")}
           ${field("Image size", "image_size", s.image_size, d.image_size)}
         </fieldset>
       </div>
@@ -1796,13 +1739,6 @@ function openSettings(id, message) {
   }
   const form = $("#settings-form");
   const status = (msg, bad) => { const el = $("#settings-status"); el.textContent = msg; el.classList.toggle("cfg-error", !!bad); };
-  const urlInput = form.elements.base_url;
-  form.elements.provider.onchange = (e) => {
-    const v = e.target.value;
-    urlInput.closest("label").hidden = v !== "custom";
-    if (v !== "custom") urlInput.value = v;
-    status(v === (s.base_url || "") ? "" : "Save to see whether a key is already saved for this provider.");
-  };
   form.querySelector('[data-act="advanced"]').onclick = () => {
     state.showAdvanced = !state.showAdvanced;
     form.querySelector(".advanced").hidden = !state.showAdvanced;
@@ -1813,8 +1749,7 @@ function openSettings(id, message) {
     const f = form.elements;
     const out = {};
     const put = (k, v) => { if ((v ?? "") !== (s[k] ?? "")) out[k] = v; };
-    put("base_url", f.provider.value === "custom" ? f.base_url.value.trim() : f.provider.value);
-    put("api_key_env", f.api_key_env.value.trim());
+    put("tier", f.tier.value);
     put("model", f.model.value.trim());
     for (const k of ["temperature", "max_tokens", "thinking_budget", "max_steps", "timeout", "min_density", "refine_passes", "parallel"]) {
       if (!f[k]) continue;
@@ -1830,10 +1765,7 @@ function openSettings(id, message) {
     }
     const extra = f.extra.value.trim();
     if (extra !== (s.extra && Object.keys(s.extra).length ? JSON.stringify(s.extra) : "")) out.extra = extra;
-    for (const k of ["image_base_url", "image_model", "image_size"]) put(k, f[k].value.trim());
-    if (f.api_key.value) out.api_key = f.api_key.value.trim();
-    else if (f.clear_key?.checked) out.api_key = "";
-    if (f.image_api_key.value) out.image_api_key = f.image_api_key.value.trim();
+    for (const k of ["image_model", "image_size"]) put(k, f[k].value.trim());
     return out;
   };
 
@@ -1854,7 +1786,7 @@ function openSettings(id, message) {
   form.querySelector('[data-act="test"]').onclick = async () => {
     if (!(await save())) return;
     status("Testing…");
-    const t = await api(`/api/agents/${id}/test`, { method: "POST" });
+    const t = await api(`/api/agents/${id}/test?p=${encodeURIComponent(world)}`, { method: "POST" });
     openSettings(id, t.ok ? { text: `${t.model} @ ${host(t.base_url)} replied "${t.reply}" in ${t.ms} ms` }
                           : { text: `${t.model} @ ${host(t.base_url)}: ${t.error}`, bad: true });
   };
@@ -1864,7 +1796,7 @@ function openSettings(id, message) {
     const msg = (m, bad) => { $("#settings-status").textContent = m; $("#settings-status").classList.toggle("cfg-error", !!bad); };
     msg("Loading models…");
     try {
-      const m = await api(`/api/agents/${id}/models`);
+      const m = await api(`/api/agents/${id}/models?p=${encodeURIComponent(world)}`);
       $("#model-list").innerHTML = m.models.map((x) => `<option value="${esc(x)}">`).join("");
       msg(`${m.models.length} models from ${m.base_url} — start typing in Model to pick one.`);
       $("#settings-form").elements.model.focus();
@@ -1873,7 +1805,7 @@ function openSettings(id, message) {
   form.querySelector('[data-act="apply"]').onclick = async () => {
     if (!(await save())) return;
     const others = state.roles.filter((x) => x.id !== id).map((x) => x.id);
-    if (!confirm(`Give all ${others.length} other writers' room agents this provider and model? (Their tuned advanced settings stay.)`)) return;
+    if (!confirm(`Give all ${others.length} other writers' room agents this model and tier? (Their tuned advanced settings stay.)`)) return;
     try {
       const out = await api(`/api/agents/${id}/apply-provider`, { method: "POST", body: { roles: others } });
       await loadRoles();

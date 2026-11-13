@@ -52,7 +52,7 @@ class Run:
         self.version = projects.Version(
             slug, desk=projects.desk_for(plan["kind"]) if plan else projects.PROD,
             run_id=self.id, note=note, roles=[r.id for r in roles],
-            configs={r.id: r.config().public() for r in (plan["all"] if plan else roles)},
+            configs={r.id: r.config(slug).public() for r in (plan["all"] if plan else roles)},
             writing_round=plan and plan["kind"],
         )
 
@@ -80,7 +80,7 @@ class Run:
             if not self.pause_requested or self.stop_requested:
                 return note
             self.paused = True
-            before = {r.id: r.config().public() for r in (self.plan["all"] if self.plan else self.roles)}
+            before = {r.id: r.config(self.slug).public() for r in (self.plan["all"] if self.plan else self.roles)}
             self.emit("paused", next=next_role.id, title=next_role.title,
                       after=self.last_done and self.last_done.id, after_title=self.last_done and self.last_done.title)
             self.cond.wait_for(lambda: not self.pause_requested or self.stop_requested)
@@ -88,7 +88,7 @@ class Run:
         if self.stop_requested:
             raise agent_mod.Stopped()
         roles = self.plan["all"] if self.plan else self.roles
-        after = {r.id: r.config().public() for r in roles}
+        after = {r.id: r.config(self.slug).public() for r in roles}
         changed = {r: {k: v for k, v in after[r].items() if before.get(r, {}).get(k) != v}
                    for r in after if after[r] != before.get(r)}
         self.version.update(configs=after)

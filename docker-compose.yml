@@ -1,15 +1,16 @@
-# docker compose up -d                   -> real provider from .env
-# docker compose --profile mock up -d    -> also starts the fake provider;
-#                                           set OPENAI_BASE_URL=http://mock:8765/v1 in .env
+# docker compose up -d                   -> the stack; each world sets its model endpoint and key
+#                                           in the website (AI Config), never here
+# docker compose --profile mock up -d    -> also starts the fake provider: pick "Fake provider
+#                                           (mock)" as a world's endpoint
 #
 # Images are tagged ${REGISTRY}/<service>:${APP_TAG}. Locally that is writers-room/app:dev,
 # built here. A deployment sets REGISTRY and APP_TAG (a git commit) and pulls instead; CI pushes
 # ghcr.io/<repo>/<service>:<commit> on main. How and where the room is deployed is not in this
 # repo: this file is the whole stack, and a deployment adds its own compose file beside it.
 #
-# Saved keys live in SECRETS_PATH (default ./secrets, git-ignored and never in an image).
-# Point it outside the checkout on a server. Any key can also come as a file: set
-# OPENAI_API_KEY_FILE=/run/secrets/... instead of OPENAI_API_KEY (app/config.py env()).
+# Each world's API key is kept encrypted in ./state (app/aiconfig.py), locked with
+# WRITERS_ROOM_SECRET from your shell (or WRITERS_ROOM_SECRET_FILE, a Docker secret).
+# Sheets and Art still read ./secrets for their own key until they call the app's API.
 #
 # The room's containers run as ROOM_UID:ROOM_GID (default 1000), the same locally and on
 # the VM, so what the room writes into campaigns/ belongs to you.
@@ -40,14 +41,14 @@ services:
       EMBED_MODEL: ${EMBED_MODEL:-embeddinggemma}
       SHEETS_URL: http://sheets:8001          # /sheets on this port is the sheets container
       ART_URL: http://art:8002                # /art on this port is the Art Department's container
+      WRITERS_ROOM_SECRET: ${WRITERS_ROOM_SECRET:-}   # locks each world's API key: from your shell, never a file here
     volumes:              # configuration stays in this folder
       - ./agents:/app/agents          # agents, phases, skills and tools
       - ./campaigns:/app/campaigns    # the work: the room reads and writes here
       - ./pricing.json:/app/pricing.json
-      - ${SECRETS_PATH:-./secrets}:/app/secrets       # API keys saved from the UI (git-ignored)
       - ./debug:/app/debug           # last intake run: what was sent, what came back
       - ./logs:/app/logs             # logs/usage.jsonl: every model call and drawn page, kept across rebuilds
-      - ./state:/app/state           # job records, so a restart doesn't lose them (app/jobs.py)
+      - ./state:/app/state           # job records and each world's locked API key (app/jobs.py, app/aiconfig.py)
       - ./sheets/characters:/app/sheets/characters:ro   # which characters have a sheet (app/draftedit.py)
     depends_on:
       seaweedfs:

@@ -215,7 +215,7 @@ def pending(slug):
 def model(slug):
     """The picked writer's model, or Writer A's: the voice tuned is the voice that writes."""
     writer = review.settings(slug).get("writer") or "writer_a"
-    return get_role(writer).config(), writer
+    return get_role(writer).config(slug), writer
 
 
 def system_prompt(slug, chat):

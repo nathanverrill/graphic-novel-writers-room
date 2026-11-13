@@ -100,11 +100,35 @@ def _download(url, timeout):
         return resp.read()
 
 
+NO_KEY = "this world has no working API key: set one in its AI Config"
+
+
+def _need_key(cfg):
+    if not (cfg.base_url and cfg.api_key):
+        raise LLMError(401, NO_KEY)
+
+
+def _refused(cfg, e):
+    """A key turned away (401, 403) marks the world's key invalid, so its banner asks again."""
+    if e.status in (401, 403) and getattr(cfg, "world", None) and e.body != NO_KEY:
+        from . import aiconfig
+        aiconfig.mark_invalid(cfg.world, f"the endpoint answered {e.status}")
+
+
 def chat(cfg, messages, tools=None, log=None, max_tokens=None):
     """Send one chat request and return the assistant message dict.
 
     `max_tokens` overrides the agent's own budget for this one call: parallel calls each write
     a whole file, so one file's output must not eat another's allowance."""
+    _need_key(cfg)
+    try:
+        return _chat(cfg, messages, tools, log, max_tokens)
+    except LLMError as e:
+        _refused(cfg, e)
+        raise
+
+
+def _chat(cfg, messages, tools, log, max_tokens):
     body = {"model": cfg.model, "messages": messages, **cfg.extra}
     if cfg.temperature is not None:
         body["temperature"] = cfg.temperature
@@ -226,7 +250,13 @@ def generate_image(cfg, prompt, size=None, log=None):
     """Returns image bytes."""
     body = {"model": cfg.image_model, "prompt": prompt, "n": 1,
             "size": size or cfg.image_size, **cfg.image_extra}
-    data = _post(cfg.image_base_url + "/images/generations", cfg.image_api_key, body, cfg.timeout, log, "image")
+    if not (cfg.image_base_url and cfg.image_api_key):
+        raise LLMError(401, NO_KEY)
+    try:
+        data = _post(cfg.image_base_url + "/images/generations", cfg.image_api_key, body, cfg.timeout, log, "image")
+    except LLMError as e:
+        _refused(cfg, e)
+        raise
     try:
         item = data["data"][0]
     except (KeyError, IndexError, TypeError):

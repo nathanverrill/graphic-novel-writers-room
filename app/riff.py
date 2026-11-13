@@ -22,10 +22,9 @@ import time
 import urllib.error
 import urllib.request
 
-from . import artcheck, projects, render, storydesk, usage
+from . import aiconfig, artcheck, projects, storydesk, usage
 
 MODEL = "anthropic/claude-opus-5.5"
-URL = "https://openrouter.ai/api/v1/chat/completions"
 TIMEOUT = 300
 LOG = "riff-log.md"
 _last_usage = {}         # the last call's usage, for checking the cache
@@ -57,13 +56,12 @@ of concrete edits, one per section, so each can be applied with one click:
 
 def _ask(messages, key, max_tokens=4000):
     body = {"model": MODEL, "messages": messages, "max_tokens": max_tokens, "temperature": 0.7}
-    req = urllib.request.Request(URL, data=json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                                          "HTTP-Referer": "https://github.com/writers-room", "X-Title": "riff"})
+    req = aiconfig.request(key, "/chat/completions", body, "riff")
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             data = json.loads(r.read())
     except urllib.error.HTTPError as e:
+        aiconfig.noticed(key, e.code)
         raise RuntimeError(f"HTTP {e.code} {e.read()[:300].decode(errors='replace')}")
     except (urllib.error.URLError, TimeoutError) as e:
         raise RuntimeError(f"no answer: {e}")
@@ -74,11 +72,8 @@ def _ask(messages, key, max_tokens=4000):
     return text, (data.get("usage") or {}).get("cost") or 0
 
 
-def _key():
-    key = render.api_key()
-    if not key:
-        raise ValueError("no OpenRouter key - add one on the room's screen")
-    return key
+def _key(slug):
+    return aiconfig.require(slug)
 
 
 def _rules(slug):
@@ -127,7 +122,7 @@ def _title(slug):
 
 
 def chat(slug, desk, messages):
-    key = _key()
+    key = _key(slug)
     msgs = [{"role": m["role"], "content": str(m["content"])[:20000]} for m in (messages or [])
             if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("content")][-30:]
     if not msgs or msgs[-1]["role"] != "user":
@@ -190,7 +185,7 @@ Reply with ONLY a JSON object: {{"title": "<the section heading, without # marks
 
 def propose(slug, desk, file, section, change, new=False):
     """The section as it is and as it would be with the change: nothing is written yet."""
-    key = _key()
+    key = _key(slug)
     name = storydesk._file(file)
     out = storydesk.outline(slug, desk, name)
     i = _find(slug, desk, name, section)

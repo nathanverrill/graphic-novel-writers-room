@@ -5,7 +5,7 @@
  * Injected above each page's own header; no framework, include with defer. */
 
 (function () {
-  const WITH_P = ["/", "/story", "/preproduction", "/production", "/renders", "/letter", "/voices", "/evals"];
+  const WITH_P = ["/", "/ai", "/story", "/preproduction", "/production", "/renders", "/letter", "/voices", "/evals"];
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const params = new URLSearchParams(location.search);
   // the campaign is chosen once, on the front page; arriving with ?p= makes it stick
@@ -67,6 +67,7 @@
       <a class="wr-campname${slug ? "" : " none"}" href="/"
          title="switch campaign - back to the front page">${slug ? esc(slug) : "choose a campaign →"}</a>
       <a class="wr-phase" hidden></a>
+      ${slug ? `<a class="wr-ai" href="/ai?p=${encodeURIComponent(slug)}">AI Config</a>` : ""}
       ${menu("Backstage", BACKSTAGE)}
     </span>`;
   document.body.prepend(bar);
@@ -86,6 +87,7 @@
       label.textContent = "choose a campaign →"; label.classList.add("none");
     }
     if (!slug) return;
+    keyBanner();
     return fetch(`/api/projects/${encodeURIComponent(slug)}`).then((r) => r.json()).then((p) => {
       if (!p.phase) return;
       const chip = bar.querySelector(".wr-phase");
@@ -95,4 +97,18 @@
       chip.hidden = false;
     });
   }).catch(() => {});
+
+  // inside a world, a missing or refused key says so under the bar, with the way to fix it
+  function keyBanner() {
+    if (here === "/ai") return;
+    fetch(`/api/projects/${encodeURIComponent(slug)}/ai`).then((r) => (r.ok ? r.json() : null)).then((ai) => {
+      if (!ai || ai.status === "ok") return;
+      const b = document.createElement("div");
+      b.className = "wr-keybanner";
+      b.style.cssText = "background:#fff4e5;color:#7a4b00;border-bottom:1px solid #f0c27a;padding:.45rem 1rem;font-size:.85rem";
+      b.innerHTML = `${ai.status === "missing" ? `No API key for ${esc(slug)} yet.` : `${esc(slug)}'s API key isn't working${ai.status_note ? ` (${esc(ai.status_note)})` : ""}.`}
+        <a href="/ai?p=${encodeURIComponent(slug)}" style="margin-left:.5rem;font-weight:600">Set key</a>`;
+      bar.after(b);
+    }).catch(() => {});
+  }
 })();

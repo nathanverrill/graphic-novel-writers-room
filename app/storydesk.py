@@ -22,7 +22,7 @@ import re
 import threading
 import time
 
-from . import artcheck, evalset, jobs, projects, render, usage
+from . import artcheck, llm, evalset, jobs, projects, render, usage
 
 TEXT_MODEL = "anthropic/claude-opus-5.5"
 LOCK_MODEL = "sunburst"          # locks are drawn with GPT Image 2.5 Sunburst only
@@ -263,9 +263,9 @@ def check_structure(slug, desk=projects.PRE, framework="hero"):
     text = _read(slug, "story.md", desk)
     if not text.strip():
         raise ValueError("story.md is empty on this desk - run intake first")
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key - add one on the room's screen")
+        raise ValueError(llm.NO_KEY)
     jk = (slug, "structure", f"{desk}/{framework}")
     if (_jobs.get(jk) or {}).get("state") == "running":
         return structure(slug, desk, framework)
@@ -449,9 +449,9 @@ the drawing lost, like a wristband or a scar, is a fix to the drawing).
 
 def compare(slug, desk, name, folder):
     """A vision model's read of one drawn lock against its words. Saved as compare.json."""
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key - add one on the room's screen")
+        raise ValueError(llm.NO_KEY)
     person = next((p for p in locks(slug, desk)["people"] if p["name"] == name), None)
     if not person:
         raise ValueError(f"no character named {name}")
@@ -490,9 +490,9 @@ No text, no labels, no names, no numbers, no frame, no other people."""
 
 def redraw(slug, desk, name, note=""):
     """Sunburst draws a new lock for one character, checked by artcheck; kept as a candidate."""
-    key = render.api_key()
+    key = render.api_key(slug)
     if not key:
-        raise ValueError("no OpenRouter key - add one on the room's screen")
+        raise ValueError(llm.NO_KEY)
     person = next((p for p in locks(slug, desk)["people"] if p["name"] == name), None)
     if not person:
         raise ValueError(f"no character named {name}")
@@ -525,10 +525,10 @@ def redraw(slug, desk, name, note=""):
         try:
             t0 = time.time()
             art, report, cost = artcheck.draw_checked(
-                lambda text, r: render.generate(render.MODELS[LOCK_MODEL], text, r, key), prompt, refs, key,
+                lambda text, r: render.generate(render.art_model(slug), text, r, key), prompt, refs, key,
                 script=f"A character lock: one full-body figure of {person['display']}, no text.\n\n"
                        f"Visual lock: {look}", lettered=False, keep=evalset.keeper(slug, "lock", character=name))
-            usage.ledger(slug, "story_desk", "lock-redraw", render.MODELS[LOCK_MODEL], cost, time.time() - t0,
+            usage.ledger(slug, "story_desk", "lock-redraw", render.art_model(slug), cost, time.time() - t0,
                          character=name, tries=len(report["attempts"]), check_pass=report["pass"])
             (d / "candidates").mkdir(parents=True, exist_ok=True)
             fname = f"cand-{time.strftime('%Y%m%d-%H%M%S')}.png"

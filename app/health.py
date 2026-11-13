@@ -36,9 +36,6 @@ def config_problems():
             if v and ("://localhost" in v or "://127.0.0.1" in v):
                 problems.append(f"{name}={v} points at this container, not a service "
                                 f"(check .env: it overrides the compose default)")
-    from . import keys
-    if not (env("OPENAI_API_KEY") or keys.get(env("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"))):
-        problems.append("no API key for the default provider (set one in the UI or OPENAI_API_KEY)")
     return problems
 
 

@@ -599,7 +599,7 @@
           </div>
           ${st.next[0] !== "Reading your material" ? `<label class="small"><input type="checkbox" id="fresh"> Rewrite from the plan instead of going on from where it stopped</label>` : ""}
           <p class="small muted" style="margin:0">Drawing is about ${money(st.cost_page)} a page. It stops itself before going over the budget.</p>
-          ${st.has_key ? "" : `<p class="bad small">No OpenRouter key on this server. Add one in <a href="/room">the room</a>.</p>`}
+          ${st.has_key ? "" : `<p class="bad small">This book has no working API key. Set one in <a href="/ai?p=${encodeURIComponent(st.slug)}">its AI Config</a>.</p>`}
           <div class="row"><button class="go" id="run" ${st.has_key ? "" : "disabled"}>Run</button><span class="msg" id="rmsg"></span></div>
           ${r.steps ? `<details><summary class="small muted">Last run's steps</summary><ul class="steps">${stepsHtml}</ul></details>` : ""}`}
       </section>

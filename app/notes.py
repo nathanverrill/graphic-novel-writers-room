@@ -109,7 +109,7 @@ def synthesize(slug):
     role = next((r for r in load_roles() if r.id == SYNTHESIS_ROLE), None)
     if role is None:
         raise ValueError(f"no {SYNTHESIS_ROLE} role to do the tidying")
-    cfg = role.config()
+    cfg = role.config(slug)
     log = usage.LedgerLogger(slug, "showrunner_notes")
     reply = llm.chat(cfg, [{"role": "system", "content": PROMPT},
                            {"role": "user", "content": markdown(notes, "Notes")}], log=log)

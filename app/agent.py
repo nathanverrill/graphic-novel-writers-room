@@ -157,7 +157,7 @@ def experiment_config(override):
 class Agent:
     def __init__(self, role, version, emit, should_stop=lambda: False):
         self.role = role
-        self.cfg = role.config()
+        self.cfg = role.config(version.slug)
         self.version = version  # projects.Version — where this run's output goes
         self.slug = version.slug
         override = (review.settings(self.slug).get("models") or {}).get(role.id)   # a campaign's own models, for an experiment
@@ -392,7 +392,7 @@ class Agent:
                   images=[i for i, _, _ in images], model=self.cfg.model, temperature=self.cfg.temperature,
                   image_model=self.cfg.image_model if self.cfg.can_generate_images else None)
         if self.cfg.generate_images and not self.cfg.image_model:
-            self.emit("warn", text="generate_images is on but no image_model is set (agent.json or IMAGE_MODEL).")
+            self.emit("warn", text="generate_images is on but no image_model is set (agent.json or the world's art model).")
 
         task = self.task_message(note, images)
         if not self.tools:      # "tools": [] in agent.json — for models that write tool calls as text
