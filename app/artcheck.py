@@ -8,6 +8,10 @@ fingers, limbs, faces, clones, garbled text, characters off their locks - before
 A page passes with no "major" problem. Minor problems are recorded, never redrawn for. A major
 hands, bodies or faces claim is confirmed on an enlarged crop first; one the close-up doesn't bear
 out is kept as minor and marked unconfirmed (small hands are where checkers see ghosts).
+
+On art-only pages (lettered False, or only the sound effects) the checker also transcribes every
+piece of writing it sees, and drawn_words() fails the page for a balloon or caption, or for any
+of the page's own lines drawn in as anything (a sign that reads like the dialogue counts).
 """
 import base64
 import io
@@ -145,6 +149,15 @@ def confirm(art, problem, key, model=CONFIRM_MODEL):
     return bool(verdict.get("mistakes")) if verdict else True, cost
 
 
+# Art-only pages: the checker also writes down every piece of writing it can read, and the app
+# decides (drawn_words) - a balloon or caption, or a script line drawn as anything, fails the page.
+# The words go on their own layer; drawn in, they get lettered twice (UX review, point 4).
+TRANSCRIBE = ("\n\nAlso list, under \"text\", every piece of writing you can read anywhere in the art, exactly as "
+              "written, even partly: {\"text\": \"...\", \"where\": \"balloon\" | \"caption\" | \"sfx\" | \"sign\" | "
+              "\"screen\" | \"other\", \"panel\": 1, \"box\": [ymin, xmin, ymax, xmax]}. \"balloon\" is any speech or "
+              "thought balloon, \"caption\" any box of narration. An empty list when the art carries no writing. "
+              "The answer is then {\"problems\": [...], \"text\": [...]}.")
+
 UNLETTERED = ("\n\nTHIS PAGE IS ART ONLY: the lettering is added later on its own layer. Don't check for script "
               "lines. Any balloon, caption or lettered dialogue drawn into the art is a major problem; in-world "
               "signs and screens are fine if spelled correctly.")
@@ -157,10 +170,58 @@ UNLETTERED_SFX = ("\n\nTHIS PAGE IS ART PLUS SOUND EFFECTS: balloons and caption
                   "screens are fine if spelled correctly.")
 
 
-def check(art, script, refs, key, model=MODEL, lettered=True):
+WORD = re.compile(r"[a-z0-9']+")
+SCRIPT_ITEM = re.compile(r"^panel [^,\n]*, (\w+): [^:\n]*: (.+)$", re.M | re.I)    # onepage._script_of's lines
+
+
+def _norm(text):
+    return WORD.findall(str(text or "").lower().replace("\u2019", "'"))
+
+
+def script_words(script):
+    """The balloon and caption lines in a page's script, as _script_of writes them."""
+    return [t.strip() for kind, t in SCRIPT_ITEM.findall(script or "") if kind.lower() != "sfx"]
+
+
+def _is_line(found, line):
+    """Whether text read in the art is (most of) one of the page's lines."""
+    common = len(set(found) & set(line))
+    if len(found) >= 3:
+        return common >= 3 and common >= 0.6 * len(set(found))
+    return bool(found) and found == line
+
+
+def drawn_words(found, words, sfx=""):
+    """Major problems for writing in art-only art: anything in a balloon or caption, and any of
+    the page's own lines (words) wherever it is drawn. Signs, screens and the page's sound
+    effects (sfx, as check() gets them) are fine."""
+    lines = [_norm(w) for w in words or [] if _norm(w)]
+    allowed = {" ".join(_norm(x)) for x in re.findall(r'"([^"]+)"', sfx or "")}
+    out = []
+    for t in found or []:
+        if not isinstance(t, dict):
+            continue
+        text, where = str(t.get("text") or "").strip(), str(t.get("where") or "other").lower()
+        n = _norm(text)
+        if not n:
+            continue
+        if where in ("balloon", "caption"):
+            why = f"a {where} drawn into the art"
+        elif " ".join(n) not in allowed and any(_is_line(n, line) for line in lines):
+            why = f"a line of the script drawn into the art as a {where}"
+        else:
+            continue
+        out.append({"panel": t.get("panel"), "kind": "lettering", "severity": "major", "box": t.get("box"),
+                    "drawn_words": True,
+                    "what": f'{why}: "{text[:120]}" - the words are lettered later on their own layer'})
+    return out
+
+
+def check(art, script, refs, key, model=MODEL, lettered=True, words=None):
     """lettered: True (the page carries all its lettering), False (art only), or the sound
-    effects, as text, when the art carries those and nothing else."""
-    ask = ASK + ALWAYS + ("" if lettered is True else UNLETTERED_SFX.format(sfx=lettered) if lettered else UNLETTERED)
+    effects, as text, when the art carries those and nothing else. words: the page's balloon
+    and caption lines, which an art-only page must not show (else read from the script)."""
+    ask = ASK + ALWAYS + ("" if lettered is True else (UNLETTERED_SFX.format(sfx=lettered) if lettered else UNLETTERED) + TRANSCRIBE)
     content = [{"type": "text", "text": ask + "\n\n=== THE SCRIPT FOR THIS PAGE ===\n\n" + (script or "(none)")}]
     for label, path in refs or []:
         content += [{"type": "text", "text": f"Reference: {label}"},
@@ -174,6 +235,9 @@ def check(art, script, refs, key, model=MODEL, lettered=True):
     if not answer or not isinstance(answer.get("problems"), list):
         return {"pass": True, "problems": [], "cost": cost, "error": "unreadable answer"}
     problems = answer["problems"]
+    if lettered is not True:
+        problems += drawn_words(answer.get("text"), script_words(script) if words is None else words,
+                                lettered or "")
     for p in problems:
         if p.get("severity") == "major" and p.get("kind") in ZOOMED:
             try:
@@ -187,12 +251,16 @@ def check(art, script, refs, key, model=MODEL, lettered=True):
 
 
 def fix_note(problems):
+    drawn = any(p.get("drawn_words") for p in problems)
     return ("\n\nTHE LAST DRAWING OF THIS PAGE FAILED THE ART CHECK. Draw it fresh and avoid these mistakes:\n"
             + "\n".join(f"- panel {p.get('panel', '?')}: {p.get('what')}" for p in problems if p.get("severity") == "major")
+            + ("\nDraw NO speech balloons, captions or dialogue anywhere in the art: leave the space empty; "
+               "the words are added later on their own layer." if drawn else "")
             + "\nEvery visible hand has a thumb and four fingers. Every word is spelled exactly as written.")
 
 
-def draw_checked(generate, prompt, refs, key, script=None, tries=TRIES, lettered=True, stage=None, keep=None):
+def draw_checked(generate, prompt, refs, key, script=None, tries=TRIES, lettered=True, stage=None, keep=None,
+                 words=None):
     """Draw, check, redraw with the problems named. Keeps the drawing with the fewest major problems.
     stage(name, attempt), if given, hears "drawing" and "checking" as each try moves on.
     keep(drawn, script, refs, lettered, model), if given, gets every attempt as (art, report, kept)
@@ -204,7 +272,7 @@ def draw_checked(generate, prompt, refs, key, script=None, tries=TRIES, lettered
         stage("drawing", attempt)
         art, cost = generate(prompt + note, refs)
         stage("checking", attempt)
-        report = check(art, script or prompt, refs, key, lettered=lettered)
+        report = check(art, script or prompt, refs, key, lettered=lettered, words=words)
         total += (cost or 0) + (report.get("cost") or 0)
         majors = sum(p.get("severity") == "major" for p in report["problems"])
         history.append({"attempt": attempt, "majors": majors, "problems": report["problems"], "error": report.get("error")})

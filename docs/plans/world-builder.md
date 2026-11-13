@@ -302,6 +302,18 @@ Deploy files stay in `~/writers-room-deploy`.
    `X-Auth-Request-Groups` and strip the identity headers, as `infra/Caddyfile` does.
 6. **Rename the repo (11).** On hold (the user, 2026-11-13).
 7. **The art check for drawn-in words (10)** can go at any point.
+   **Done 2026-11-13** on branch `world-builder`: on art-only pages (and locks) the checker also
+   transcribes every piece of writing it sees, in the same call, and `artcheck.drawn_words()`
+   fails the page for any balloon or caption, or for any of the page's own lines drawn in as
+   anything; signs, screens and the page's sound effects pass. A failed page is redrawn with
+   "draw NO speech balloons, captions or dialogue". Not yet run against real pages (it needs a
+   world's key); the evals screen shows its calls as lettering problems to mark right or wrong.
+8. **SeaweedFS for everything** (the user, 2026-11-13). Today only the usage ledger goes to
+   SeaweedFS (`app/objectstore.py`); worlds are files in `data/worlds/`, and the tools keep files
+   in `tools/<tool>/data/`, `tools/sheets/characters/` and `tools/art/data/`. All of it should be
+   stored in compose.infra.yml's SeaweedFS: the sprint tools first, since `tools/store.py`
+   already speaks S3 (`BUCKET`, `S3_ENDPOINT`, a bucket per tool), then Sheets and Art, then
+   the worlds. Back up and copy with checksums before anything moves, as in step 2.
 
 The VM keeps running the current layout until the user says go. Back up on the VM before any
 change there.

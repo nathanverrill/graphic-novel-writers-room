@@ -238,7 +238,9 @@ def page(slug, tag, spec, ctx, key):
     try:
         art, report, cost = artcheck.draw_checked(lambda text, r: generate(art_model(slug), text, r, key),
                                                   prompt_for(spec, ctx, refs), refs, key, lettered=sfx or False,
-                                                  stage=stager(slug, tag, n), keep=evalset.keeper(slug, "page", n))
+                                                  stage=stager(slug, tag, n), keep=evalset.keeper(slug, "page", n),
+                                                  words=[i["text"] for i in spec.get("items") or []
+                                                         if i.get("type") != "sfx" and i.get("text")])
         d = folder(slug, tag, "art")
         d.mkdir(parents=True, exist_ok=True)
         (d / f"p{n:02d}.png").write_bytes(art)
