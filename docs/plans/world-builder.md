@@ -308,12 +308,16 @@ Deploy files stay in `~/writers-room-deploy`.
    anything; signs, screens and the page's sound effects pass. A failed page is redrawn with
    "draw NO speech balloons, captions or dialogue". Not yet run against real pages (it needs a
    world's key); the evals screen shows its calls as lettering problems to mark right or wrong.
-8. **SeaweedFS for everything** (the user, 2026-11-13). Today only the usage ledger goes to
-   SeaweedFS (`app/objectstore.py`); worlds are files in `data/worlds/`, and the tools keep files
-   in `tools/<tool>/data/`, `tools/sheets/characters/` and `tools/art/data/`. All of it should be
-   stored in compose.infra.yml's SeaweedFS: the sprint tools first, since `tools/store.py`
-   already speaks S3 (`BUCKET`, `S3_ENDPOINT`, a bucket per tool), then Sheets and Art, then
-   the worlds. Back up and copy with checksums before anything moves, as in step 2.
+8. **SeaweedFS for everything** (the user, 2026-11-13).
+   **Done 2026-11-13** on branch `world-builder`, as plain files in SeaweedFS (the user's choice):
+   `seaweedfs-mount` in compose.infra.yml FUSE-mounts SeaweedFS's filer at `STORE_DIR`
+   (`./store`); the app, the worker and every tool bind it as `/store` (rslave) and wait for its
+   marker before starting. The app's data is `/store/data`, the tools' `/store/tools/<tool>/`,
+   `sheets/characters/`, `art/`; SeaweedFS's own data is the `seaweedfs-data` volume. SQLite
+   (jobs, locked keys) stays on local disk, `STATE_PATH`. `scripts/to_store.py` copies the old
+   files in with SHA-256 checks. Not done: nothing ran in Docker here (Docker was off; the mount
+   needs Linux FUSE, so Docker Desktop on a Mac may not show it to other containers); CI checks
+   that the example world lands in the filer. The VM still runs `campaigns/`.
 
 The VM keeps running the current layout until the user says go. Back up on the VM before any
 change there.
