@@ -1,15 +1,19 @@
-"""Keeps the usage log in an S3-compatible object store
-(SeaweedFS in docker-compose). Off unless S3_ENDPOINT is set.
+"""Keeps the worlds and the usage log in an S3 bucket, through boto3 alone: any S3-compatible
+store (compose.infra.yml runs SeaweedFS; MinIO, AWS S3, R2 or GCS's S3 endpoint work the same),
+chosen by config - S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION. Off unless
+S3_ENDPOINT is set.
 
-The app keeps working on plain files; this module makes the bucket the source of
-truth around them:
+The app keeps working on plain files; this module makes the bucket the source of truth around
+them, and the folder a working copy that a fresh disk gets back from the bucket:
 
     start     pull every object the local folders are missing, push anything local
               the bucket lacks, then sync in the background every S3_SYNC_SECONDS
     sync      upload files whose size or mtime changed, delete objects whose file is gone
     shutdown  one last sync
 
-Object keys mirror the paths: logs/usage.jsonl.
+Object keys mirror the paths: worlds/<world>/..., logs/usage.jsonl. Only the app runs the sync;
+the worker writes into the same folder, so its files go up on the app's next pass. The SQLite
+files in state/ (jobs, each world's locked key) are not synced: they are local to the instance.
 
     python -m app.objectstore status|push|pull     # by hand
 """
@@ -19,12 +23,9 @@ import sys
 import threading
 import time
 
-from .config import LOGS_DIR, env
+from .config import LOGS_DIR, WORLDS_DIR, env
 
-# Only the usage ledger. A campaign — rules/, input/ and the room's two desks — is plain
-# files in data/worlds/, bind-mounted into the container and kept by git, so there is one copy
-# of the work and its history is the repository's.
-ROOTS = {"logs/": LOGS_DIR}
+ROOTS = {"worlds/": WORLDS_DIR, "logs/": LOGS_DIR}
 log = logging.getLogger("uvicorn.error")
 
 

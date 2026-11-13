@@ -1367,4 +1367,11 @@ if __name__ == "__main__":
     ROOT.mkdir(parents=True, exist_ok=True)
     print(f"sheets: http://0.0.0.0:{PORT}{PREFIX or ''}  characters in {ROOT}  markdown from {', '.join(map(str, MD_ROOTS))}"
           + ("  (DRY: no model is called)" if DRY else ""), flush=True)
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # tools/ here, /app in the image
+    import signal
+    import filesync                                     # the folder kept in a bucket, when BUCKET is set
+    filesync.start(ROOT)
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+    server.serve_forever()
+    filesync.stop()

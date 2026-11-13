@@ -9,4 +9,6 @@ sprint tools (riff, spine, nemesis, canon, forge, station, easel, persona), each
 None holds an API key or mounts a world. They read worlds and call models through the app
 (`ROOM_URL`, app/routes/gateway.py), on a world's own key: Sheets and Art with
 `sheets/sheets.py`'s `Endpoint`, the sprint tools with `room.py`. The sprint tools share
-`store.py` (their state, plain files in `<tool>/data/`) and `room.py`; each image copies both.
+`store.py` (their state, in the bucket `tool-<name>`) and `room.py`; each image copies both.
+Sheets and Art keep a working folder in their bucket with `filesync.py`. All storage is boto3
+alone, any S3 store by config (`S3_ENDPOINT` and the rest, in tools/compose.yml).

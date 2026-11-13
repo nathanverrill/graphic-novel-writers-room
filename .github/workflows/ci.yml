@@ -66,6 +66,12 @@ jobs:
             [ "$(docker inspect -f '{{.State.Health.Status}}' ci-worker-1)" = healthy ] && break; sleep 3
           done
           docker compose -p ci exec -T app python -c "from app import jobs; print(jobs.ping())" | grep -q worker
+          # the example world went up to the instance's bucket
+          IN_BUCKET="import sys; from app import objectstore as o; sys.exit('worlds/example/world.json' not in o.Store().remote())"
+          for i in $(seq 1 20); do
+            docker compose -p ci exec -T app python -c "$IN_BUCKET" && break; sleep 3
+          done
+          docker compose -p ci exec -T app python -c "$IN_BUCKET"
       - name: logs on failure
         if: failure()
         run: |

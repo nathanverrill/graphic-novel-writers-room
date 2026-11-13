@@ -512,7 +512,7 @@ Three compose projects share one Docker network, `world-builder` (`docker compos
 
 | File | Project | Services |
 |---|---|---|
-| `compose.infra.yml` | `world-builder-infra` | **SeaweedFS** (the ledger), **OpenSearch** (search); with `--profile auth`, **Caddy**, **Keycloak** and **oauth2-proxy** for sign-in |
+| `compose.infra.yml` | `world-builder-infra` | **SeaweedFS** (the S3 store, swappable), **OpenSearch** (search); with `--profile auth`, **Caddy**, **Keycloak** and **oauth2-proxy** for sign-in |
 | `compose.yml` | `world-builder` | the **app** (API and pages) and the **worker** (rounds, drawing, lettering, locks, whole-book runs) |
 | `tools/compose.yml` | `world-builder-tools` | **Sheets** and the **Art Department** (reached as `/sheets` and `/art` on the app's port), and the eight sprint tools |
 
@@ -534,28 +534,35 @@ Ollama stays on your machine — the app reaches it at `host.docker.internal:114
 **Configuration** — `agents/` (with its skills and tools) and `pricing.json` — is mounted from
 this folder, so you edit it in place, and a saved file is reindexed about a second later.
 
-**The work is `data/`, bind-mounted from this folder and never in git** — `data/worlds/<world>/`
-for each world, plus `data/logs/`, `data/state/` (job records, each world's locked API key) and
-`data/debug/`. The room reads a world's `rules/` and `input/` and writes `bible/` (intake) and
-`comic/` (everything after), all as plain files on your disk. Rebuilding or recreating the
-container loses nothing, because nothing the room made lives inside it. **Back `data/` up**: git
-no longer keeps the work. An empty `data/worlds/` starts with `examples/worlds/example/`.
-A checkout laid out the old way (`campaigns/`) is copied over with `scripts/to_worlds.py`.
+**The work is kept in S3.** The app and the tools reach storage through boto3 alone, so any
+S3-compatible store works, and which one is config: `S3_ENDPOINT`, `S3_REGION`,
+`S3_ACCESS_KEY`, `S3_SECRET_KEY` in `.env` (and `S3_BUCKET` for the app). By default it is
+compose.infra.yml's SeaweedFS, whose data is the `seaweedfs-data` volume; point the same
+settings at MinIO, AWS S3, Cloudflare R2 or Google Cloud Storage's S3 endpoint to swap it.
 
-Only the usage ledger (`logs/usage.jsonl`) goes to **SeaweedFS**, the S3-compatible store whose
-storage is the `seaweedfs-data` volume. `docker compose down -v` deletes that volume and the
-cost history with it; the search index in `opensearch-data` is rebuilt from the files, so losing
-that one costs only the time to re-embed.
+| Who | Bucket | How |
+|---|---|---|
+| the app | `S3_BUCKET` (`writers-room`) | `app/objectstore.py`: `worlds/` and `logs/` are synced both ways with `data/` on this disk. The bucket is the source of truth; a fresh disk gets everything back on start, and changes go up every `S3_SYNC_SECONDS` |
+| Sheets, Art | `tool-sheets`, `tool-art` | `tools/filesync.py`: the same, for their working folder |
+| the sprint tools | `tool-<name>` | `tools/store.py`: they read and write the bucket directly; nothing on disk |
+
+Buckets are made on first use. The app's code still works on plain files in `data/`
+(`data/worlds/<world>/`: `rules/`, `input/`, `bible/`, `comic/`), so you can read them on your
+disk too; `data/` is never in git. Not synced: `data/state/` (two SQLite files: job records, and
+each world's API key, locked with the instance secret) and `data/debug/`. An empty store starts
+with `examples/worlds/example/`. A checkout laid out the old way (`campaigns/`) is copied over
+with `scripts/to_worlds.py`; on the next start the app pushes what the bucket lacks.
+
+`docker compose -f compose.infra.yml down -v` deletes the SeaweedFS volume and everything in it;
+the search index in `opensearch-data` is rebuilt from the files.
 
 ```sh
-# bucket status, from inside the app
-docker compose exec app python -m app.objectstore status
+docker compose exec app python -m app.objectstore status    # the bucket, from inside the app
 ```
 
-The S3 API is published on `127.0.0.1:8333` for backup tools (bucket `writers-room`). Change
-the credentials with `S3_ACCESS_KEY` / `S3_SECRET_KEY` in `.env` before the first start — both
-containers read them. Without Docker, leave `S3_ENDPOINT` unset and the ledger stays a plain
-file in `logs/`.
+The S3 API is published on `127.0.0.1:8333` for backup tools. Change the credentials with
+`S3_ACCESS_KEY` / `S3_SECRET_KEY` in `.env` before the first start. Without Docker, leave
+`S3_ENDPOINT` unset and everything stays plain files.
 
 To use a model server running on your machine (Ollama, LM Studio), set a world's endpoint to
 `http://host.docker.internal:11434/v1` in its AI Config, not `localhost`.
@@ -632,11 +639,11 @@ immutable version grouped by lineage on a shared roster — nothing is ever lost
 docker compose -f tools/compose.yml up -d --build     # all of them; the app must be up (compose.yml)
 ```
 
-State is plain files in `tools/<tool>/data/` (git-ignored). Storage is isolated in
+State is kept in the tool's bucket, `tool-<name>`. Storage is isolated in
 `tools/store.py`: read text/bytes, write with metadata, exists, delete, list by prefix.
-`BUCKET` unset → local files under `DATA_DIR`; `BUCKET` set → that bucket on an S3-compatible
-store (`S3_ENDPOINT`, `S3_REGION`, `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`), for example
-compose.infra.yml's SeaweedFS.
+`BUCKET` set (as tools/compose.yml does) → that bucket on any S3-compatible store (`S3_ENDPOINT`,
+`S3_REGION`, `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`); `BUCKET` unset → local files under
+`DATA_DIR`, for running one by hand.
 
 ## Layout sketch
 

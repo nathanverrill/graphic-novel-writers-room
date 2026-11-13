@@ -6,14 +6,26 @@
 #
 # Every tool reads worlds and calls models only through the app's API (ROOM_URL), on a world's
 # own key (its AI Config); none holds a key. TOOLS_TOKEN, the same value the app has, is how the
-# app knows them when sign-in is on. The sprint tools keep state as plain files in <tool>/data/.
+# app knows them when sign-in is on.
+#
+# Their work is kept in S3 buckets, one per tool (tool-<name>), through boto3 alone: any
+# S3-compatible store, chosen by S3_ENDPOINT / S3_REGION / S3_ACCESS_KEY / S3_SECRET_KEY in .env
+# (default: compose.infra.yml's SeaweedFS). The sprint tools read and write the bucket directly
+# (store.py); Sheets and Art work on a local folder kept in their bucket (filesync.py), which a
+# fresh container gets back from the bucket.
 name: world-builder-tools
+
+x-s3: &s3
+  S3_ENDPOINT: ${S3_ENDPOINT:-http://seaweedfs:8333}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-writers-room}
+  AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-writers-room-dev-secret}
 
 x-tool: &tool
   user: "${ROOM_UID:-1000}:${ROOM_GID:-1000}"
   restart: unless-stopped
   env_file: [{path: ../.env, required: false}]
-  environment: {DATA_DIR: /data, PORT: "8080", ROOM_URL: "http://app:8000", TOOLS_TOKEN: "${TOOLS_TOKEN:-}"}
+  environment: &tool-env {<<: *s3, PORT: "8080", ROOM_URL: "http://app:8000", TOOLS_TOKEN: "${TOOLS_TOKEN:-}"}
   networks: [world-builder]
 
 x-room-tool: &room-tool
@@ -30,11 +42,13 @@ services:
       context: .
       dockerfile: sheets/Dockerfile
     environment:
+      <<: *s3
+      BUCKET: tool-sheets
       PREFIX: /sheets
       ROOM_URL: http://app:8000
       TOOLS_TOKEN: ${TOOLS_TOKEN:-}
     volumes:
-      - ./sheets/characters:/app/sheets/characters   # what you build: description, lock, runs, set
+      - ./sheets/characters:/app/sheets/characters   # the working copy of what you build; kept in tool-sheets
 
   art:                         # the Art Department: style plate, sheets, key frames: /art on the app's port
     <<: *room-tool
@@ -43,52 +57,54 @@ services:
       context: .
       dockerfile: art/Dockerfile
     environment:
+      <<: *s3
+      BUCKET: tool-art
       PREFIX: /art
       ROOM_URL: http://app:8000
       TOOLS_TOKEN: ${TOOLS_TOKEN:-}
     volumes:
-      - ./art/data:/app/art/data                    # the projects: plates, sheets, every roll
+      - ./art/data:/app/art/data                    # the working copy of the projects; kept in tool-art
 
   riff:
     <<: *tool
     build: {context: ., dockerfile: riff/Dockerfile}
     ports: ["127.0.0.1:8101:8080"]
-    volumes: ["./riff/data:/data"]
+    environment: {<<: *tool-env, BUCKET: tool-riff}
   spine:
     <<: *tool
     build: {context: ., dockerfile: spine/Dockerfile}
     ports: ["127.0.0.1:8102:8080"]
-    volumes: ["./spine/data:/data"]
+    environment: {<<: *tool-env, BUCKET: tool-spine}
   nemesis:
     <<: *tool
     build: {context: ., dockerfile: nemesis/Dockerfile}
     ports: ["127.0.0.1:8103:8080"]
-    volumes: ["./nemesis/data:/data"]
+    environment: {<<: *tool-env, BUCKET: tool-nemesis}
   canon:
     <<: *tool
     build: {context: ., dockerfile: canon/Dockerfile}
     ports: ["127.0.0.1:8104:8080"]
-    volumes: ["./canon/data:/data"]
+    environment: {<<: *tool-env, BUCKET: tool-canon}
   forge:
     <<: *tool
     build: {context: ., dockerfile: forge/Dockerfile}
     ports: ["127.0.0.1:8105:8080"]
-    volumes: ["./forge/data:/data"]
+    environment: {<<: *tool-env, BUCKET: tool-forge}
   station:
     <<: *tool
     build: {context: ., dockerfile: station/Dockerfile}
     ports: ["127.0.0.1:8106:8080"]
-    volumes: ["./station/data:/data"]
+    environment: {<<: *tool-env, BUCKET: tool-station}
   easel:
     <<: *tool
     build: {context: ., dockerfile: easel/Dockerfile}
     ports: ["127.0.0.1:8107:8080"]
-    volumes: ["./easel/data:/data"]
+    environment: {<<: *tool-env, BUCKET: tool-easel}
   persona:
     <<: *tool
     build: {context: ., dockerfile: persona/Dockerfile}
     ports: ["127.0.0.1:8108:8080"]
-    volumes: ["./persona/data:/data"]
+    environment: {<<: *tool-env, BUCKET: tool-persona}
 
 networks:
   world-builder:

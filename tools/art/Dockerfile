@@ -1,8 +1,10 @@
 # Built from tools/ (tools/compose.yml): the Art Department borrows Sheets' image calls.
 ARG PYTHON_IMAGE=python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
 FROM ${PYTHON_IMAGE}
-RUN groupadd -g 1000 app && useradd -u 1000 -g app -m -s /usr/sbin/nologin app
+RUN groupadd -g 1000 app && useradd -u 1000 -g app -m -s /usr/sbin/nologin app \
+    && pip install --no-cache-dir boto3==1.43.126      # filesync.py: the folder kept in a bucket
 WORKDIR /app
+COPY filesync.py /app/
 COPY sheets/sheets.py sheets/steps.txt sheets/steps-place.txt /app/sheets/
 COPY art/server.py art/art.html /app/art/
 RUN mkdir -p /app/art/data && chown -R app:app /app

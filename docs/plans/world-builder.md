@@ -308,12 +308,17 @@ Deploy files stay in `~/writers-room-deploy`.
    anything; signs, screens and the page's sound effects pass. A failed page is redrawn with
    "draw NO speech balloons, captions or dialogue". Not yet run against real pages (it needs a
    world's key); the evals screen shows its calls as lettering problems to mark right or wrong.
-8. **SeaweedFS for everything** (the user, 2026-11-13). Today only the usage ledger goes to
-   SeaweedFS (`app/objectstore.py`); worlds are files in `data/worlds/`, and the tools keep files
-   in `tools/<tool>/data/`, `tools/sheets/characters/` and `tools/art/data/`. All of it should be
-   stored in compose.infra.yml's SeaweedFS: the sprint tools first, since `tools/store.py`
-   already speaks S3 (`BUCKET`, `S3_ENDPOINT`, a bucket per tool), then Sheets and Art, then
-   the worlds. Back up and copy with checksums before anything moves, as in step 2.
+8. **SeaweedFS for everything** (the user, 2026-11-13).
+   **Done 2026-11-13** on branch `world-builder`, through the S3 API with boto3 alone, nothing
+   SeaweedFS-specific, so the store is swapped by config (`S3_ENDPOINT`, `S3_REGION`,
+   `S3_ACCESS_KEY`, `S3_SECRET_KEY`); SeaweedFS in compose.infra.yml is the default. The app:
+   `app/objectstore.py` syncs `worlds/` and `logs/` with its bucket (the source of truth; a fresh
+   disk is filled from it). Sheets and Art: `tools/filesync.py`, the same for their folder. The
+   sprint tools: `tools/store.py`, a bucket each (`tool-<name>`), made on first use. Not synced:
+   `data/state/` (SQLite: jobs, locked keys) and `data/debug/`. Tested against moto's S3 server.
+   A FUSE mount of SeaweedFS was tried first and taken out (Linux-only, fragile across
+   containers). Not done: nothing ran in Docker here; the app's code still reads worlds as
+   files (a working copy), not straight from S3.
 
 The VM keeps running the current layout until the user says go. Back up on the VM before any
 change there.

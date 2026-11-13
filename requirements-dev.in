@@ -2,3 +2,4 @@ pytest>=8
 httpx>=0.27
 ruff>=0.6
 boto3>=1.34   # tools/store.py's S3 test
+moto[s3,server]>=5   # an in-memory S3 for the sync tests (app/objectstore.py, tools/filesync.py)

@@ -454,4 +454,11 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     DATA.mkdir(parents=True, exist_ok=True)
     print(f"art department: http://0.0.0.0:{PORT}{PREFIX}  data in {DATA}" + ("  (DRY: no model is called)" if DRY else ""), flush=True)
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # tools/ here, /app in the image
+    import signal
+    import filesync                                     # the folder kept in a bucket, when BUCKET is set
+    filesync.start(DATA)
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+    server.serve_forever()
+    filesync.stop()

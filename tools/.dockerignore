@@ -3,6 +3,7 @@
 *
 !store.py
 !room.py
+!filesync.py
 !sheets/sheets.py
 !sheets/server.py
 !sheets/steps.txt

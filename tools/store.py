@@ -1,5 +1,6 @@
 # store.py: one storage interface, two backends. With BUCKET set, state lives in that bucket
-# through the S3 API (boto3), so any S3-compatible store works: SeaweedFS or MinIO locally,
+# through the S3 API (boto3 alone, nothing store-specific), so any S3-compatible store works,
+# swapped by config: SeaweedFS (compose.infra.yml, the default in tools/compose.yml) or MinIO locally,
 # AWS S3, Cloudflare R2, or Google Cloud Storage through its S3 endpoint. Where the bucket is
 # and how to sign in is the deployment's business, set by env:
 #   BUCKET          the bucket name (unset = local mode, below)
@@ -94,6 +95,17 @@ def _s3():
     return _client
 
 
+def _ensure(name):
+    """Make the bucket on first use if the store doesn't have it yet."""
+    try:
+        _s3().head_bucket(Bucket=name)
+    except Exception:
+        try:
+            _s3().create_bucket(Bucket=name)
+        except Exception:      # made by someone else meanwhile, or not ours to make: calls will say
+            pass
+
+
 class _S3Blob:
     def __init__(self, bucket, name):
         self.bucket = bucket
@@ -159,6 +171,7 @@ class _S3Blob:
 class _S3Bucket:
     def __init__(self, name):
         self.name = name
+        _ensure(name)
 
     def blob(self, name):
         return _S3Blob(self.name, name)
