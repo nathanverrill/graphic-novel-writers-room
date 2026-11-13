@@ -37,7 +37,7 @@ import threading
 from . import llm, openitems, projects, review, rules as rules_mod, voices
 from .config import DEBUG_DIR
 from .agent import Stopped
-from .agents import gather_context
+from .agents import gather_context, kind_of, own_skill
 from .usage import CallLogger
 
 CORE = ("characters.md", "world.md", "story.md")
@@ -546,11 +546,10 @@ class Intake:
         keep = PASS_GUIDE[pass_name]
         got, _images = gather_context(self.role, lambda m: self.emit("warn", text=m))
         return [(label, text) for label, text in got
-                if label.rpartition("/")[2] not in ROLE_GUIDES - {keep}]
+                if kind_of(self.role, label) not in ROLE_GUIDES - {keep}]
 
     def guide_text(self, filename):
-        path = self.role.dir / filename
-        return path.read_text() if path.exists() else ""
+        return own_skill(self.role, filename)
 
     def system_prompt(self, pass_name):
         return "\n\n".join([

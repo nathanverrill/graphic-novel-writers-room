@@ -6,7 +6,7 @@ The loop is deliberately plain:
     3. while the model asks for tools: run them, send results back
     4. stop when the model calls `finish` or stops asking for tools
 
-Each agent uses its own AgentConfig (roles/<id>/agent.json), so roles can run
+Each agent uses its own AgentConfig (its agents/<name>.md frontmatter), so roles can run
 on different providers, models and temperatures.
 
 If the endpoint does not support tool calling, the agent falls back to a
@@ -68,7 +68,7 @@ def repair_calls(calls, warn=lambda msg: None):
 def tools_for(role, cfg, emit=None):
     """The tools this agent may call, from agents/tools/*.json.
 
-    Its agent.json can name a `tools` list; otherwise it gets everything implemented here,
+    Its settings can name a `tools` list; otherwise it gets everything implemented here,
     minus generate_image unless it is set up for images. A schema with no implementation is
     skipped with a warning rather than offered to the model."""
     available = agents_mod.load_tools()
@@ -286,7 +286,7 @@ class Agent:
         if name == "provoke":
             sparks = random_entry(story_targets(self.slug), int(args.get("cards") or 3))
             if not sparks:
-                return "The deck is empty (agents/_shared/deck.txt)."
+                return "The deck is empty (skills/comic/shared_deck.txt)."
             self.emit("random_entry", **sparks)
             out = ["Cards:"] + [f"- {c}" for c in sparks["cards"]]
             if sparks["word"]:
@@ -315,7 +315,7 @@ class Agent:
         return f"Unknown tool {name!r}."
 
     def may_read(self, name):
-        """facts.md reaches only the roles listed as reading it (agents.json): it is the
+        """facts.md reaches only the roles listed as reading it (its reads): it is the
         Continuity Editor's checklist, not something to write from."""
         return name not in PRIVATE or name in self.role.reads + self.role.outputs
 
@@ -392,10 +392,10 @@ class Agent:
                   images=[i for i, _, _ in images], model=self.cfg.model, temperature=self.cfg.temperature,
                   image_model=self.cfg.image_model if self.cfg.can_generate_images else None)
         if self.cfg.generate_images and not self.cfg.image_model:
-            self.emit("warn", text="generate_images is on but no image_model is set (agent.json or the world's art model).")
+            self.emit("warn", text="generate_images is on but no image_model is set (the agent's settings or the world's art model).")
 
         task = self.task_message(note, images)
-        if not self.tools:      # "tools": [] in agent.json — for models that write tool calls as text
+        if not self.tools:      # "tools": [] in its settings — for models that write tool calls as text
             return self.run_without_tools(guides, task)
         messages = [{"role": "system", "content": self.system_prompt(guides, True)}, task]
 

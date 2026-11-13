@@ -13,6 +13,8 @@ services:
     ports: !override ["127.0.0.1:${PORT:-8010}:8000"]
     volumes: !override
       - ./instances/${INSTANCE:-two}/agents:/app/agents
+      - ./skills:/app/skills
+      - ./teams:/app/teams
       - ./instances/${INSTANCE:-two}/data:/app/data
       - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
   seaweedfs:

@@ -104,7 +104,7 @@ def build():
         from .agent import story_targets          # imported here: agent.py pulls in the room
         sparks = random_entry(story_targets(project), cards)
         if not sparks:
-            return "The deck is empty (agents/_shared/deck.txt)."
+            return "The deck is empty (skills/comic/shared_deck.txt)."
         return json.dumps(sparks)
 
     @room.tool(description=described("write_artifact"))

@@ -32,7 +32,7 @@ DEFAULT_SETTINGS = {"pages": None, "chapter": None, "lettering": "layer", "max_p
                     "analysis_rounds": 2,    # production: analyses before the script is taken as it is (magic._analysis)
                     "stakeholders": None,    # names the Analyst reads the book as (rules/stakeholders.md); none = no analysis
                     "issue_pages": None,  # pages an issue: splits a script the writer did not mark into issues
-                    "models": None,      # {role id: model}: this campaign's own models, over agent.json (an experiment)
+                    "models": None,      # {role id: model}: this campaign's own models, over the agent's own (an experiment)
                     "scope": None,       # set: execution is a proof of one page (magic's proof); None = the book
                     "proof_page": None,  # the book page the proof lays out; None = page 1 (see magic.chapter_pages)
                     "use_references_during_synthesis": True,    # see app/intake.py, pass 1

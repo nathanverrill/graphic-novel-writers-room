@@ -118,19 +118,20 @@ Four rules make this work, and they are the whole design:
 - **A phase never reruns the ones before it.** A lettering problem reruns the Letterer, not the
   writer. Not happy with a phase? Add a note and run it again; each agent revises its own last draft.
 - **Agents that don't need each other run side by side.** The two writers in the audition; the
-  Plotter and the Character Designer in development (`"parallel"` in `agents/phases.json`).
+  Plotter and the Character Designer in development (`"parallel"` in the phases of `teams/comic.json`).
 - **The first four gates are your judgment; the last one is measured.** Execution checks itself
   — right page count, no layout issues, no continuity blockers — and reruns its own agents until
   it passes (up to **Fix passes**), before it asks you anything.
 - **You can always go back.** Click any phase to take the book there. Nothing is deleted.
 
-The definition is one small file, `agents/phases.json`: who runs in each phase, in what order,
+The definition is the "phases" list in `teams/comic.json`: who runs in each phase, in what order,
 and what to read before you decide. The code that runs it is `app/phases.py` and `app/room.py`.
 
 ## The agents
 
-Fifteen agents. Each is a folder with a `role.md` (the job and its deliverable), an
-`agent.json` (its model and settings) and, for most, a `craft.md` (how to do that job well).
+Fifteen agents. Each is one file, `agents/<agent>.md`: its model and settings in the
+frontmatter, then its brief (the job and its deliverable). Most also have a craft skill in
+`skills/comic/` (how to do that job well).
 
 | Agent | Phase | Writes | What it is for |
 |---|---|---|---|
@@ -150,14 +151,14 @@ Fifteen agents. Each is a folder with a `role.md` (the job and its deliverable),
 | Continuity Editor | closes development, writing and execution | `notes.md` | finds what is broken; ends with the `BLOCKERS:` / `FIX:` lines the execution gate reads |
 
 **The two writers** are the room's one deliberate act of divergence. They share a job and a
-craft (`agents/_writers/role.md` and `craft.md`) and differ in voice (`agents/writer_a/voice.md`,
-`agents/writer_b/voice.md`) and settings — give them different models if you can. The audition
+craft (`skills/comic/writers_role.md` and `writers_craft.md`) and differ in voice (`agents/writer_a.md`,
+`agents/writer_b.md`) and settings — give them different models if you can. The audition
 is blind: neither can read the other's pages. When you pick, the winner's audition pages become
 the start of `script.md` and that writer writes the rest.
 
 The Director also keeps `taste-writers.md`: what you actually said and changed in your
 reviews, plus your standing rules, which every writer reads. Everything is labeled canon, observation, proposal, risk
-or decision needed (see `agents/_shared/house-style.md`).
+or decision needed (see `skills/comic/shared_house-style.md`).
 
 Everything the room can read — a campaign's rules, everything in its input, the craft skills,
 each project's own files — is searchable, hybrid, keywords and meaning at once, and reindexed
@@ -166,7 +167,7 @@ chat client or an editor can work on a book without the screen.
 
 ### The models
 
-Each agent has its own model and temperature (`agents/<id>/agent.json`, see **Per-agent
+Each agent has its own model and temperature (the frontmatter of `agents/<agent>.md`, see **Per-agent
 settings**), chosen per job, and the room mixes labs on purpose: the two writers run on
 different models so their voices differ, and the two cold readers come from different labs so
 they do not share blind spots. In short: GPT does the routine work, GPT Image draws, Claude
@@ -637,7 +638,7 @@ it will be on the page. The UI draws cells at that same 2.18:1 ratio, so pages s
 true proportions.
 
 The Layout Agent writes a ```` ```layout ```` JSON block per page (format:
-`agents/layout/role.md`). Every save of `layouts.md` — by the Layout Agent or by you
+`agents/layout.md`). Every save of `layouts.md` — by the Layout Agent or by you
 in the editor — redraws `thumbnails.md`: panel borders, gutters, bleeds, horizon lines,
 balloons/whispers/thoughts/shouts with tails pointing at the speaker, captions, figlet sound
 effects and figure placeholders, in code and for free. The renderer reports overlapping
@@ -689,7 +690,7 @@ What the screen gives you while the room works, and the controls that decide wha
 finishes and hands off, and the round waits there — same version, same place in the order,
 nothing torn down. While it's held, change any writer's model, temperature or anything else in
 **The room**, and jot notes in the watch pad. **Resume** hands both to the writer about to
-start and everyone after it (every agent reads `agent.json` when it starts, so the change is
+start and everyone after it (every agent reads its file when it starts, so the change is
 real, and the feed says what changed: `carrying on — Writer B → temperature 0.15 · your notes
 go to the writers still to come`). The notes are marked used by that round and saved with it.
 **Stop** still ends the round outright, and works while it's held.
@@ -781,7 +782,7 @@ the top-left corner (`PAGE 2`). Set **Chapter** in **The room** tab and page 1 r
 `CHAPTER 4 — PAGE 1`.
 
 Intake always pastes the material in full, so `references` and `max_steps` in the Script
-Coordinator's `agent.json` do not apply to it — it has no tool loop to step through. What it
+Coordinator's settings do not apply to it — it has no tool loop to step through. What it
 does need is `max_tokens` big enough for one whole file per reply; short of that the envelope
 comes back truncated and the call is retried.
 
@@ -1188,7 +1189,7 @@ folder whose name starts with an underscore is not library material.**
 The room skips it when it lists the library, when a round carries references into a prompt, and
 when an agent asks for a file by name; `never_read` in `app/projects.py` is the whole of it, and
 there is no list of special folder names anywhere. Those folders are for people. (An agent's own folder is not library material
-either, so the underscore says nothing there: `agents/_shared/` is given to every role.)
+either, so the underscore says nothing there: `skills/` are given by the team file, not read as library material.)
 
 **A campaign reads its own folder and never another campaign's.** That is a folder rule, not
 a setting: the room only ever walks `data/worlds/<the world that is running>/`. Material two
@@ -1300,40 +1301,42 @@ Notes:
 
 ## Guiding the agents
 
-Everything an agent knows comes from its folder:
+An agent is one file. What a medium needs is a skill, and a tool's team file says who it uses
+(docs/plans/world-builder.md, "Agents"):
 
 ```
 agents/
-  agents.json             title, mission, reads, outputs
-  phases.json             the ten phases: who runs in each, in order, and each gate
+  <agent>.md              frontmatter: name, title, description, tags, tier, model, reads,
+                          outputs, settings, why; then the agent's own brief
+  <agent>_ref.png         reference images (png, jpg, webp, gif), sent with the brief
   tools/                  what an agent can call: one json schema per tool
-  _shared/                given to every agent: house-style.md, craft.md, the provocation deck
-  _writers/               given to both writers: role.md, craft.md, actual-script-writing.md
-  <agent>/
-    role.md               the job: what it delivers, in what format
-    craft.md              the craft: how to do that job well
-    agent.json            provider, model and tuned defaults (committed; no keys)
-    images/               reference images (png, jpg, webp, gif)
+skills/
+  comic/                  the writers' room's know-how: shared_craft.md, shared_house-style.md,
+                          writers_role.md, writers_craft.md, layout_emotion.md, ... and the
+                          provocation deck (shared_deck.txt, shared_words.txt)
+  bible/                  making a world's bible: the Script Coordinator's passes
+teams/
+  comic.json              "shared": skills every agent gets; "agents": what each is given, in
+                          order (a bare name is the agent's own file); "phases": who runs when
 ```
 
-- **Change how an agent works:** edit its `role.md` or `craft.md`. Every `.md` in the folder is
-  sent to the model, `role.md` first, so a new guide is a new file.
-- **Long craft references** are just more `.md` files in the folder that needs them: the
-  Layout Agent carries four (layout, panel picking, set design, emotion), the writers one
-  (`actual-script-writing.md`). They are sent after `role.md` and `craft.md`.
-- **Add references:** drop images in `images/`. They're sent to the model, so use a vision-capable model or set `SEND_IMAGES=false`.
+- **Change how an agent works:** edit its `agents/<agent>.md` or one of its skills. The team
+  file sets the order the model reads them in; a new skill is a new file named in the team.
+- **Long craft references** are skills of the agent that needs them: the Layout Agent carries
+  four (layout, panel picking, set design, emotion), the writers one (`writers_actual-script-writing.md`).
+- **Add references:** add `agents/<agent>_ref.png`. Images are sent to the model, so use a vision-capable model or set `SEND_IMAGES=false`.
 - **Change what a tool says:** edit its file in `agents/tools/`. The `description` and
   `parameters` are what the model sees, so the wording steers behaviour; `_why` lines are
-  comments for the next person. An agent gets every implemented tool unless its `agent.json`
-  names a `tools` list, `write_artifact` refuses any file that is not its own output, and
-  `generate_image` needs `generate_images: true`. A cold reader (`"context": "minimal"`) gets
+  comments for the next person. An agent gets every implemented tool unless its settings
+  name a `tools` list, `write_artifact` refuses any file that is not its own output, and
+  `generate_image` needs `generate_images: true`. A cold reader (`context: minimal`) gets
   `write_artifact` and `finish` only, so it can neither browse the room nor be provoked.
-- **Add or change an agent:** edit `agents/agents.json`, create the matching folder, and name
-  it in a phase in `agents/phases.json`. `"context": "minimal"` gives it
-  only its own folder and its `reads` — no shared guides, references or tools to
-  browse the room (the First Reader uses this).
-- **Random entry:** the `provoke` tool deals 3 cards from `agents/_shared/deck.txt` (one move
-  per line), a word from `words.txt` and a random heading from the story or script as a
+- **Add an agent:** write `agents/<name>.md`, list it in `teams/comic.json` under "agents" and
+  in a phase. `context: minimal` gives it only its own file, its skills and its `reads` — no
+  shared skills, references or tools to browse the room (the First Reader uses this).
+  `tests/test_team.py` checks every name a team lists exists.
+- **Random entry:** the `provoke` tool deals 3 cards from `skills/comic/shared_deck.txt` (one move
+  per line), a word from `shared_words.txt` and a random heading from the story or script as a
   target. Drawn by code, so it is not an idea the model talked itself into, and pulled rather
   than dealt: a writer asks when the obvious version of a beat is the one it keeps writing, and
   a writer who isn't stuck pays nothing. The draw shows in the live feed.
@@ -1365,8 +1368,8 @@ its own **model**, with **Load models** (the world's endpoint's list), **Test** 
 the current book) and **Use this model & tier for all agents**. **Show advanced** reveals
 everything else. The endpoint and key are not here: they are the world's.
 
-**Each agent's `agents/<id>/agent.json` is committed** and holds its tier, its own model if it
-has one, and **tuned defaults for that kind of agent**: no host, no key. Its `_why` note (shown in the advanced
+**Each agent's frontmatter is committed** and holds its tier, its own model if it
+has one, and **tuned defaults for that kind of agent**: no host, no key. Its `why` note (shown in the advanced
 view) explains them:
 
 | Agent | Temp | Max tokens | Why |
@@ -1400,7 +1403,7 @@ UI changes a setting, the change shows up in `git diff`.
 | `references` | Script Coordinator only: `"full"` (the chosen library files go into every call) or `"list"` (names and sizes only, read on demand). |
 | `generate_images`, `image_*` | Image generation (art room), on the world's endpoint and key; with no `image_model`, the world's art model. |
 
-A bad `agent.json` is flagged on the card and blocks runs that include that agent.
+A bad agent file is flagged on the card and blocks runs that include that agent.
 
 ## Rounds, runs and images
 
@@ -1495,7 +1498,7 @@ means nothing from outside — and neither is `generate_image`.
 ## Always the file on disk
 
 Nothing about an agent is cached between turns. Every time an agent takes the floor it reads
-its guides, its `agent.json`, the tool files in `agents/tools/`, and whichever library files it
+its guides, its settings, the tool files in `agents/tools/`, and whichever library files it
 carries, straight from disk — so editing a `.md` while a round is running changes what the next
 writer sees, and pausing the round to edit one is a real way to work. The same goes for the
 tools served over MCP: their descriptions are re-read before a client is shown them.

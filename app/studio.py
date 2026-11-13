@@ -26,8 +26,8 @@ import shutil
 import threading
 import time
 
-from . import artcheck, llm, config, evalset, jobs, magic, openitems, phases, projects, render, review, riff, room, storydesk, thumbnails, usage
-from .agents import load_roles
+from . import artcheck, llm, evalset, jobs, magic, openitems, phases, projects, render, review, riff, room, storydesk, thumbnails, usage
+from .agents import get_role, load_roles
 
 TAG = "sunburst"
 COST_PAGE = 0.40            # a drawn page, art check and redraws included
@@ -1532,7 +1532,10 @@ Hard rules:
 
 
 def _layout_rules():
-    role = (config.ROOT / "agents" / "layout" / "role.md").read_text() if (config.ROOT / "agents" / "layout" / "role.md").is_file() else ""
+    try:
+        role = get_role("layout").body()
+    except (KeyError, ValueError, OSError):
+        role = ""
     i = role.find("# The layout block")
     rules = role[i:] if i >= 0 else role
     return rules.split('- "file" is one of')[0].strip()

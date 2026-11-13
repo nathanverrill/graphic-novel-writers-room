@@ -147,7 +147,7 @@ def reply(body, auth):
     refs = re.findall(r"## references/(\S+)", text_of(msgs[1]))
     refs += re.findall(r"- references/(\S+) \(", text_of(msgs[1]))
     draft = (f"# {title} draft\n\nReferences seen: {refs or 'none'}. Cards: {cards or 'none'}. "
-             f"Shared guides: {'_shared/' in system}. "
+             f"Shared guides: {'comic/shared_' in system}. "
              f"Tools: {sorted(t['function']['name'] for t in body.get('tools', []))}.\n\nWritten by mock model `{body['model']}` at temperature "
              f"`{body.get('temperature')}`, max_tokens `{body.get('max_tokens')}`, auth `{auth}`. "
              f"Saw {images} reference image(s).\n")

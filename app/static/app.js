@@ -118,15 +118,16 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.body.classList.contains("feed-open")) showFeed(false);
 });
 
-function assetBlock(folder, a) {
+function assetBlock(id, a) {
+  // what the agent is given, in order: shared skills, its own file (agents/<id>.md), its skills
   const guides = a.guides.map((g) => `
-    <details class="guide" data-guide="${folder}/${g}"><summary>${esc(g)}</summary><div class="md">loading…</div></details>`).join("");
+    <details class="guide" data-role="${esc(id)}" data-guide="${esc(g)}"><summary>${esc(g)}</summary><div class="md">loading…</div></details>`).join("");
   const imgs = a.images.map((i) =>
-    `<a href="/api/agents/${folder}/images/${encodeURIComponent(i)}" target="_blank"><img src="/api/agents/${folder}/images/${encodeURIComponent(i)}" alt="${esc(i)}"></a>`).join("");
+    `<a href="/api/agents/${id}/images/${encodeURIComponent(i)}" target="_blank"><img src="/api/agents/${id}/images/${encodeURIComponent(i)}" alt="${esc(i)}"></a>`).join("");
   return `
-    <p class="path">agents/${folder}/</p>
+    <p class="path">agents/${esc(id)}.md · skills/ · teams/comic.json</p>
     <h3>Guides</h3>${guides || "<p class='path'>none</p>"}
-    <h3>Reference images</h3><div class="thumbs">${imgs || "<p class='path'>none — drop files in images/</p>"}</div>`;
+    <h3>Reference images</h3><div class="thumbs">${imgs || `<p class='path'>none — add agents/${esc(id)}_ref.png</p>`}</div>`;
 }
 
 function inspectRole(id) {
@@ -137,18 +138,16 @@ function inspectRole(id) {
     <p class="path">reads: ${r.reads.join(", ") || "—"}<br>writes: ${r.outputs.join(", ")}</p>
     <p><button class="ghost" data-settings="${r.id}">Model settings</button>
       <span class="path">${r.config_error ? esc(r.config_error) : (r.config.model ? esc(r.config.model) : `the world's ${esc(r.config.tier)} model`)}</span></p>
-    ${assetBlock(r.id, r.assets)}
-    ${r.shares ? `<h2 style="margin-top:1.5rem">Shared with the other writer</h2>${assetBlock(r.shares, r.shared_assets)}` : ""}
-    <h2 style="margin-top:1.5rem">Shared with every agent</h2>
-    ${assetBlock("_shared", state.shared)}`;
+    <p class="path">tags: ${(r.tags || []).map(esc).join(", ") || "—"}</p>
+    ${assetBlock(r.id, r.assets)}`;
   $("#role-dialog").showModal();
 }
 
 $("#role-dialog").addEventListener("toggle", async (e) => {
   const d = e.target.closest?.("details[data-guide]");
   if (!d || !d.open || d.dataset.loaded) return;
-  const [folder, name] = d.dataset.guide.split("/");
-  renderInto(d.querySelector("div"), await api(`/api/agents/${folder}/guides/${encodeURIComponent(name)}`), `/api/agents/${folder}/`);
+  const id = d.dataset.role, name = d.dataset.guide;
+  renderInto(d.querySelector("div"), await api(`/api/agents/${id}/guides/${name.split("/").map(encodeURIComponent).join("/")}`), `/api/agents/${id}/`);
   d.dataset.loaded = 1;
 }, true);
 

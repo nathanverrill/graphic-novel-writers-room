@@ -133,7 +133,7 @@ review.save_settings(slug, stakeholders=[])
 assert magic.words("one two  three\nfour") == 4
 src = pathlib.Path("app/magic.py").read_text()
 assert 'only=["analyst"] if n == 1 else None' in src and "CUT PASS" in src, "the analysis loop cuts, and the readers read again with the Analyst"
-an = next(p for p in json.loads(pathlib.Path("agents/phases.json").read_text()) if p["id"] == "analysis")
+an = next(p for p in json.loads(pathlib.Path("teams/comic.json").read_text())["phases"] if p["id"] == "analysis")
 assert set(an["agents"]) == {"cold_reader", "cold_reader_b", "analyst"} and an["parallel"] == [an["agents"]], "readers and Analyst side by side"
 assert magic.STEPS.index("analysis") == magic.STEPS.index("coldread") + 1 and "analysis" in magic.STOPS
 print("3e. the Analyst reads the pages with its briefing; the verdict holds both partners and the smell of school: ok")

@@ -325,7 +325,7 @@ def never_read(rel):
     every round. The desk reaches an agent as the project's own files, under their own names,
     which is a different thing from reference material.
 
-    (Only paths under data/worlds/ come through here — an agent's own agents/_shared/ is
+    (Only paths under data/worlds/ come through here — an agent's skills/ are
     loaded by name in agents.py.)"""
     return any(part.startswith("_") or part in OUTPUT_DIRS for part in rel.parts)
 

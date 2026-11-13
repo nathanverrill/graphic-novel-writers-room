@@ -13,7 +13,7 @@ Two things can interrupt that: the showrunner can hold the round between two wri
 auto mode (auto_step) can hand a finished round straight back to the room instead of
 waiting for a review.
 
-A phase may name groups of agents that run at the same time ("parallel" in phases.json):
+A phase may name groups of agents that run at the same time ("parallel" in the team's phases):
 the two writers in the audition, the Plotter and the Character Designer in development.
 run_roles() runs such a group in threads and waits for all of them before the next agent
 starts; everything else about a round is unchanged."""

@@ -70,7 +70,7 @@ def profile(slug):
 
 
 def briefing(slug, name):
-    """A file from the campaign's rules/ that a role is given by name (agents.json "briefing"), or None."""
+    """A file from the campaign's rules/ that a role is given by name (its "briefing"), or None."""
     if not name:
         return None
     path = projects.campaign_dir(slug) / projects.RULES / name

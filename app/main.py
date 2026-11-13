@@ -20,8 +20,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import aiconfig, intake, lettering, llm, magic, mcp, notes, objectstore, openitems, phases, projects, prompts, review, room, rules, search, thumbnails, usage, voices, keypages, render, storydesk, riff
-from .config import AGENTS_DIR, AgentConfig, env
-from .agents import IMAGE_TYPES, SHARED, assets, get_role, load_roles, load_tools
+from .config import AgentConfig, env
+from .agents import IMAGE_TYPES, get_role, guide_text, images_of, load_roles, load_team, load_tools
 
 room_mcp = mcp.build()          # the same tools the agents call, for clients outside the room
 
@@ -234,7 +234,7 @@ def index():
 
 @app.get("/api/config")
 def config():
-    """The defaults, as a role with no agent.json would see them. No host or key: those are each
+    """The defaults, as an agent with no settings of its own would see them. No host or key: those are each
     world's (its AI Config)."""
     d = AgentConfig().resolve().public()
     d["storage"] = objectstore.describe()
@@ -313,28 +313,25 @@ def ai_models(slug: str):
 
 @app.get("/api/agents")
 def roles():
-    return {"roles": [r.to_dict() for r in load_roles()], "shared": assets(SHARED),
-            "phases": phases.load(), "tools": sorted(load_tools())}
+    team = load_team()
+    return {"roles": [r.to_dict() for r in load_roles()], "shared": team.get("shared") or [],
+            "phases": team["phases"], "tools": sorted(load_tools())}
 
 
-def _role_folder(role_id):
-    if role_id != SHARED and role_id not in {r.shares for r in load_roles()}:
-        not_found(get_role, role_id)
-    return AGENTS_DIR / role_id
-
-
-@app.get("/api/agents/{role_id}/guides/{name}", response_class=PlainTextResponse)
+@app.get("/api/agents/{role_id}/guides/{name:path}", response_class=PlainTextResponse)
 def role_guide(role_id: str, name: str):
-    if name not in assets(role_id)["guides"]:
+    """One guide the agent is given, by its label: agents/<name>.md or <tool>/<skill>.md."""
+    text = guide_text(not_found(get_role, role_id), name)
+    if text is None:
         raise HTTPException(404)
-    return (_role_folder(role_id) / name).read_text()
+    return text
 
 
 @app.get("/api/agents/{role_id}/images/{name}")
 def role_image(role_id: str, name: str):
-    if name not in assets(role_id)["images"]:
+    path = next((p for p in images_of(not_found(get_role, role_id)) if p.name == name), None)
+    if not path:
         raise HTTPException(404)
-    path = _role_folder(role_id) / "images" / name
     return FileResponse(path, media_type=IMAGE_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path)[0])
 
 
@@ -968,7 +965,7 @@ class RoundSettings(BaseModel):
     cold_read_rounds: int | None = None   # production: cold reads of the script before it is taken as is
     analysis_rounds: int | None = None    # production: analyses of the script before it is taken as is
     issue_pages: int | None = None   # pages an issue, for a script without "## Issue" headings
-    models: dict[str, str | dict] | None = None  # {role id: model or {model, thinking_budget, max_tokens, ...}}: over agent.json
+    models: dict[str, str | dict] | None = None  # {role id: model or {model, thinking_budget, max_tokens, ...}}: over the agent's own
     references: list[str] | None = None   # library files to use; ["*"] = all
     use_references_during_synthesis: bool | None = None   # let intake's pass 1 read references/
     draft_mode: str | None = None   # "improve" or "edit": how production treats the showrunner's draft

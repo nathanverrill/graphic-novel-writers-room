@@ -18,7 +18,7 @@ showrunner who wants to see the look first; a chain running to final skips it, b
 whole book's pages are made right after the writing anyway.
 
 Lettering is not in the chain. It comes after the pages are drawn from the packets, as its own
-phase, over the uploaded art (phases.json, "lettering").
+phase, over the uploaded art (teams/comic.json, "lettering").
 
 Every choice the room makes for the showrunner is written down (choices), with the round it
 was made in, so it can be seen and stepped back to. Stepping back is start(slug, step, note):
@@ -339,7 +339,7 @@ def _coldread(slug, note):
     everybody wants the next issue - or when the budget of reads is spent. A read that fails is
     followed by a writer's revision with both reports in hand; the last read is not, since a
     revision nobody reads is not a result. The rules the readers hold the script to are the
-    writers' own (agents/_writers/role.md)."""
+    writers' own (skills/comic/writers_role.md)."""
     review.save_settings(slug, scope=0)
     most = max_cold_reads(slug)
     for n in range(1, most + 1):

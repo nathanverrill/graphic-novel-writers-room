@@ -43,7 +43,9 @@ services:
       ART_URL: http://art:8002                # /art on this port is the Art Department's container
       WRITERS_ROOM_SECRET: ${WRITERS_ROOM_SECRET:-}   # locks each world's API key: from your shell, never a file here
     volumes:              # configuration stays in this folder
-      - ./agents:/app/agents          # agents, phases, skills and tools
+      - ./agents:/app/agents          # one file per agent, and agents/tools/
+      - ./skills:/app/skills          # each tool's know-how
+      - ./teams:/app/teams            # which agents each tool uses, and the phases
       - ./data:/app/data              # worlds/, logs/usage.jsonl, state/ (jobs, locked keys), debug/
       - ./pricing.json:/app/pricing.json
       - ./sheets/characters:/app/sheets/characters:ro   # which characters have a sheet (app/draftedit.py)

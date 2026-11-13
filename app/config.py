@@ -1,7 +1,7 @@
 """Settings.
 
 Global defaults come from .env (plain KEY=VALUE lines; real env vars win).
-Each role can override them in roles/<id>/agent.json — see AgentConfig.
+Each agent can override them in its agents/<name>.md frontmatter — see AgentConfig.
 """
 import json
 import os
@@ -11,7 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Everything the app writes lives in one data folder, never in git: data/worlds, data/logs,
 # data/state, data/debug. Each can be set by env (tests point them at a temp folder).
-AGENTS_DIR = Path(os.environ.get("AGENTS_DIR") or ROOT / "agents")   # one folder per agent, plus agents.json
+AGENTS_DIR = Path(os.environ.get("AGENTS_DIR") or ROOT / "agents")   # one file per agent: agents/<name>.md
+SKILLS_DIR = Path(os.environ.get("SKILLS_DIR") or ROOT / "skills")   # a medium's know-how: skills/<tool>/<owner>_<kind>.md
+TEAMS_DIR = Path(os.environ.get("TEAMS_DIR") or ROOT / "teams")      # which agents each tool uses: teams/<tool>.json
 DATA_DIR = Path(os.environ.get("DATA_DIR") or ROOT / "data")
 WORLDS_DIR = Path(os.environ.get("WORLDS_DIR") or DATA_DIR / "worlds")   # one folder per world: world.json · rules/ · input/ · bible/ · comic/
 EXAMPLE_WORLD = ROOT / "examples" / "worlds" / "example"   # copied into an empty WORLDS_DIR (projects.seed_example)
@@ -62,9 +64,9 @@ def env_int(name):
 
 @dataclass
 class AgentConfig:
-    """Everything one agent needs to talk to its models, from agents/<id>/agent.json.
+    """Everything one agent needs to talk to its models, from its agents/<name>.md frontmatter.
 
-    agent.json is committed: it holds the role's tuning and, if it has one, its own model,
+    The frontmatter is committed: it holds the agent's tuning and, if it has one, its own model,
     never a host or a key. The host and key are the world's (app/aiconfig.py, set in the
     website); for_world() fills them in. A role with no model of its own uses the world's
     default for its tier (fast or thoughtful).
@@ -90,7 +92,7 @@ class AgentConfig:
     image_model: str = None
     image_size: str = None
     image_extra: dict = field(default_factory=dict)
-    # filled in from the world by for_world(), never read from agent.json, never shown or logged
+    # filled in from the world by for_world(), never read from the agent's file, never shown or logged
     world: str = None
     base_url: str = None
     image_base_url: str = None
@@ -101,7 +103,7 @@ class AgentConfig:
 
     FILE_KEYS = ()  # filled in below
     RESOLVED = ("world", "base_url", "image_base_url", "api_key", "image_api_key", "key_source", "image_key_source")
-    # older agent.json fields: the world sets the host and key now, so these are dropped on load
+    # older agent fields: the world sets the host and key now, so these are dropped on load
     RETIRED = ("base_url", "api_key_env", "image_base_url", "image_api_key_env")
 
     @classmethod
@@ -116,7 +118,7 @@ class AgentConfig:
     def load_dict(cls, raw):
         raw = {k: v for k, v in raw.items() if not k.startswith("_") and k not in cls.RETIRED}
         if raw.get("api_key") or raw.get("image_api_key"):
-            raise ValueError("API keys don't belong in agent.json: each world sets its key in its AI Config")
+            raise ValueError("API keys don't belong in an agent's file: each world sets its key in its AI Config")
         raw.pop("api_key", None)
         raw.pop("image_api_key", None)
         unknown = set(raw) - set(cls.FILE_KEYS)
@@ -201,6 +203,8 @@ SETTINGS = [
     ("TOOL_URLS", "", "sprint tools' links: name=url,name=url (default: local ports)", False),
     ("GIT_SHA", "", "the commit this image was built from (set at build)", False),
     ("AGENTS_DIR", "", "agents folder, if not ./agents", False),
+    ("SKILLS_DIR", "", "skills folder, if not ./skills", False),
+    ("TEAMS_DIR", "", "teams folder, if not ./teams", False),
     ("DATA_DIR", "", "data folder, if not ./data", False),
     ("WORLDS_DIR", "", "worlds folder, if not data/worlds", False),
     ("LOGS_DIR", "", "logs folder, if not data/logs", False),

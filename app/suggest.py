@@ -19,7 +19,8 @@ import re
 import time
 
 from . import artcheck, lettering, llm, projects, prompts, proof, render, review, usage
-from .config import AGENTS_DIR
+from .agents import get_role
+from .config import SKILLS_DIR
 
 MODEL = artcheck.CONFIRM_MODEL
 WORDS = ("balloon", "whisper", "thought", "shout", "caption", "location", "screen", "sign", "headline")
@@ -131,9 +132,13 @@ def _style(slug):
     """The picked writer's voice and the writers' rules of thumb, as the room's writers have them."""
     writer = review.settings(slug).get("writer") or "writer_a"
     parts = []
-    for path in (AGENTS_DIR / writer / "voice.md", AGENTS_DIR / "_writers" / "craft.md"):
-        text = path.read_text() if path.is_file() else ""
-        if path.name == "craft.md":
+    try:
+        voice = get_role(writer).body()
+    except (KeyError, ValueError, OSError):
+        voice = ""
+    craft = SKILLS_DIR / "comic" / "writers_craft.md"
+    for name, text in (("voice", voice), ("craft", craft.read_text() if craft.is_file() else "")):
+        if name == "craft":
             m = re.search(r"^# Rules of thumb\s*$(.*?)(?=^#\s)", text, re.M | re.S)
             text = m.group(1) if m else ""
         else:

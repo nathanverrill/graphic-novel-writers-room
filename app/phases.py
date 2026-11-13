@@ -9,7 +9,7 @@
     lettering     Letterer, over the art you drew           you download the lettered pages
     presscheck    Press Check, over the lettered pages      you take or leave its rewrites
 
-agents/phases.json is the whole definition: who runs in each phase and in what order, and what
+teams/comic.json "phases" is the whole definition: who runs in each phase and in what order, and what
 to read before you decide. A campaign remembers where it is in round-settings.json ("phase",
 and "writer" once you have picked one). Nothing moves on by itself: a phase can be run as often
 as you like, and only approve() or pick() takes the book to the next one. go_to() takes it
@@ -20,20 +20,19 @@ reruns the Letterer, not the writer.
 
 "parallel" in a phase names groups of its agents that run at the same time (see room.py).
 """
-import json
 import time
 from dataclasses import replace
 from datetime import datetime
 
 from . import draftedit, keypages, openitems, projects, review, voices
 from .agents import load_roles
-from .config import AGENTS_DIR
+from .agents import load_team
 
-WRITER = "writer"       # in phases.json: whichever writer the showrunner picked
+WRITER = "writer"       # in the team's phases: whichever writer the showrunner picked
 
 
 def load():
-    return json.loads((AGENTS_DIR / "phases.json").read_text())
+    return load_team()["phases"]
 
 
 def get(phase_id):
