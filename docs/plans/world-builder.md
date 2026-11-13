@@ -244,6 +244,9 @@ Deploy files stay in `~/writers-room-deploy`.
 
 1. **No world names in code (2) and AI Config per world (4).** Small, and they close two
    security findings.
+   **Done 2026-11-12** on branch `world-builder` (b6ff0e6, b27d5f9). Left for later: Sheets, Art
+   and the sprint tools still use their own keys until they call the app's API (step 5); only
+   admins should open AI Config once Keycloak roles exist (step 5).
 2. **Move to `worlds/` (1, 3, 12).** Write a script that maps each campaign to its new folder and
    run it on a copy first. Bob's words are copied, never edited.
 3. **Agents (5) and splitting the big files (7).**
