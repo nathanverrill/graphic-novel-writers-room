@@ -263,6 +263,14 @@ Deploy files stay in `~/writers-room-deploy`.
    `to_worlds.py --from campaigns --to data/worlds prosperity-book --data-from .`, and add the
    `stakeholders` setting to the world's `comic/round-settings.json`.
 3. **Agents (5) and splitting the big files (7).**
+   **Done 2026-11-12** on branch `world-builder`: agents are `agents/<name>.md` with frontmatter;
+   know-how is in `skills/comic/` and `skills/bible/`; `teams/comic.json` holds who gets what
+   and the phases. Every agent is given the same texts in the same order as before (only the
+   guide headings changed). `main.py` is 90 lines, with the routes in `app/routes/` (route table
+   unchanged); `studio.py` is the package `app/studio/`. Not done: the agents are still job
+   roles, not real people (which people is the user's call); their briefs still name the comic;
+   and the bible items left from step 2 (a file per character, locks beside them, `places/`,
+   a `usage.jsonl` per world).
 4. **The new nav (6)**, with `/status` as the one source for cost and status.
 5. **Worker, three compose projects, Keycloak (8, 9, 13).**
 6. **Rename the repo (11).**
