@@ -3,10 +3,10 @@ the text the model receives. These check prompts, never model output - nothing h
 retry gate."""
 import pathlib, re, sys, tempfile
 
-tmp = pathlib.Path(tempfile.mkdtemp()) / "campaigns"; tmp.mkdir(parents=True)
-from app import config; config.CAMPAIGNS_DIR = tmp
+tmp = pathlib.Path(tempfile.mkdtemp()) / "worlds"; tmp.mkdir(parents=True)
+from app import config; config.WORLDS_DIR = tmp
 from app import projects, intake
-projects.CAMPAIGNS_DIR = tmp
+projects.WORLDS_DIR = tmp
 
 slug = "t"; c = tmp / slug
 for sub in ("rules", "input", "references", "output"): (c / sub).mkdir(parents=True)

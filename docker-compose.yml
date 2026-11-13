@@ -8,16 +8,16 @@
 # ghcr.io/<repo>/<service>:<commit> on main. How and where the room is deployed is not in this
 # repo: this file is the whole stack, and a deployment adds its own compose file beside it.
 #
-# Each world's API key is kept encrypted in ./state (app/aiconfig.py), locked with
+# Each world's API key is kept encrypted in ./data/state (app/aiconfig.py), locked with
 # WRITERS_ROOM_SECRET from your shell (or WRITERS_ROOM_SECRET_FILE, a Docker secret).
 # Sheets and Art still read ./secrets for their own key until they call the app's API.
 #
 # The room's containers run as ROOM_UID:ROOM_GID (default 1000), the same locally and on
-# the VM, so what the room writes into campaigns/ belongs to you.
+# the VM, so what the room writes into data/ belongs to you.
 #
-# A campaign is plain files in campaigns/, bind-mounted below, so the room's work —
-# canon/, input/ and its own output/ — is on your disk and in git. Only the usage
-# ledger goes to SeaweedFS (see app/objectstore.py).
+# A world is plain files in data/worlds/<world>/, bind-mounted below with the rest of data/, so
+# the work is on your disk, never in git. Back data/ up. Only the usage ledger goes to SeaweedFS
+# (see app/objectstore.py). An empty data/worlds/ starts with examples/worlds/example/.
 services:
   app:
     image: ${REGISTRY:-writers-room}/app:${APP_TAG:-dev}
@@ -44,11 +44,8 @@ services:
       WRITERS_ROOM_SECRET: ${WRITERS_ROOM_SECRET:-}   # locks each world's API key: from your shell, never a file here
     volumes:              # configuration stays in this folder
       - ./agents:/app/agents          # agents, phases, skills and tools
-      - ./campaigns:/app/campaigns    # the work: the room reads and writes here
+      - ./data:/app/data              # worlds/, logs/usage.jsonl, state/ (jobs, locked keys), debug/
       - ./pricing.json:/app/pricing.json
-      - ./debug:/app/debug           # last intake run: what was sent, what came back
-      - ./logs:/app/logs             # logs/usage.jsonl: every model call and drawn page, kept across rebuilds
-      - ./state:/app/state           # job records and each world's locked API key (app/jobs.py, app/aiconfig.py)
       - ./sheets/characters:/app/sheets/characters:ro   # which characters have a sheet (app/draftedit.py)
     depends_on:
       seaweedfs:
@@ -121,7 +118,7 @@ services:
         required: false
     volumes:
       - ./sheets/characters:/app/sheets/characters   # what you build: description, lock, runs, set
-      - ./campaigns:/app/campaigns:ro                # read only: characters.md and the rest
+      - ./data/worlds:/app/data/worlds:ro            # read only: characters.md and the rest
       - ${SECRETS_PATH:-./secrets}:/app/secrets:ro                    # the OpenRouter key the room saved
 
   art:                         # the Art Department: style plate, character, place and prop sheets, key frames: /art on the app's port

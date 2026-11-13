@@ -4,12 +4,12 @@ Runs with plain python3 from the repo root (PYTHONPATH=.) and touches nothing ou
 temp directory. No model is called: the pieces under test are the room's own code."""
 import json, pathlib, tempfile
 
-tmp = pathlib.Path(tempfile.mkdtemp()) / "campaigns"
+tmp = pathlib.Path(tempfile.mkdtemp()) / "worlds"
 tmp.mkdir(parents=True)
-from app import config; config.CAMPAIGNS_DIR = tmp
+from app import config; config.WORLDS_DIR = tmp
 from app import projects, review, phases, room, magic, lettering, prompts, thumbnails
 from app.agents import load_roles
-projects.CAMPAIGNS_DIR = tmp
+projects.WORLDS_DIR = tmp
 
 slug = projects.create_project("Fast Book", "a pitch")
 

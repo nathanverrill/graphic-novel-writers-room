@@ -55,7 +55,7 @@ properly and thins out, so each file gets its own call.
 ## In every pass
 
 - Cite the file each point comes from, in a short form: its folder and file name, such as
-  `(rules/<file>)`, without the `campaigns/<campaign>/` in front.
+  `(rules/<file>)`, without the `worlds/<world>/` in front.
 - Where a file labels material **T** (truth), **EG** (educated guess), **S** (speculation),
   **L** (license) or **Cut**, keep the label on every point you carry.
 - Anything from a `rules/` folder is fixed. Mark it **FIXED** where you state it.

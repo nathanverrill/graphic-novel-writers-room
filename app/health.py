@@ -54,7 +54,7 @@ def _checks():
         if env(var):
             ok, err = _reachable(env(var).rstrip("/") + "/")
             checks[name] = "up" if ok else f"down: {err}"
-    free = shutil.disk_usage(config.CAMPAIGNS_DIR if config.CAMPAIGNS_DIR.exists() else config.ROOT).free
+    free = shutil.disk_usage(config.WORLDS_DIR if config.WORLDS_DIR.exists() else config.ROOT).free
     checks["disk_free_gb"] = round(free / 1e9, 1)
     _cache.update(at=now, checks=checks)
     return checks

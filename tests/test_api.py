@@ -1,7 +1,7 @@
 """The app's main routes, in process, against a temp data folder and no provider.
 
 The data folders are set by env before the app is imported (app/config.py), so nothing
-here reads or writes the real campaigns/, secrets/ or logs/.
+here reads or writes the real data/ folder.
 """
 import os
 import tempfile
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 TMP = Path(tempfile.mkdtemp(prefix="room-api-"))
-for name in ("CAMPAIGNS_DIR", "LOGS_DIR", "DEBUG_DIR", "STATE_DIR"):
+for name in ("DATA_DIR", "WORLDS_DIR", "LOGS_DIR", "DEBUG_DIR", "STATE_DIR"):
     os.environ[name] = str(TMP / name.split("_")[0].lower())
     Path(os.environ[name]).mkdir(parents=True)
 os.environ.pop("S3_ENDPOINT", None)
@@ -24,7 +24,7 @@ from app.main import app  # noqa: E402
 
 @pytest.fixture(scope="module")
 def client():
-    assert config.CAMPAIGNS_DIR == TMP / "campaigns"
+    assert config.WORLDS_DIR == TMP / "worlds"
     with TestClient(app) as c:        # runs the lifespan: startup log, migrations, search thread
         yield c
 
@@ -43,11 +43,11 @@ def test_pages_load(client):
 
 
 def test_campaign_round_trip(client):
-    assert client.get("/api/projects").json() == {"projects": []}
+    assert client.get("/api/projects").json() == {"projects": ["example"]}   # an empty instance starts with one
     r = client.post("/api/projects", json={"title": "Smoke Test", "pitch": "A test book."})
     assert r.status_code == 200, r.text
     slug = r.json()["slug"]
-    assert (TMP / "campaigns" / slug).is_dir()
+    assert (TMP / "worlds" / slug).is_dir()
     assert client.post("/api/projects", json={"title": "Smoke Test", "pitch": "again"}).status_code == 409
     assert slug in client.get("/api/projects").json()["projects"]
     p = client.get(f"/api/projects/{slug}").json()

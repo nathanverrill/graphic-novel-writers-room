@@ -19,9 +19,9 @@ import time
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from .config import ROOT
+from .config import DATA_DIR
 
-STATE_DIR = Path(os.environ.get("STATE_DIR") or ROOT / "state")
+STATE_DIR = Path(os.environ.get("STATE_DIR") or DATA_DIR / "state")
 DB = STATE_DIR / "jobs.sqlite"
 _lock = threading.RLock()
 _tables = []

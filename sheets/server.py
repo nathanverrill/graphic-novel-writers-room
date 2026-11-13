@@ -4,7 +4,7 @@
     python3 sheets/server.py            # http://localhost:8001
 
 Same folders as the command line (sheets/<character>/...), so the two can be mixed. A subject
-is a character or a place (kind.txt). The page can also read markdown from the campaigns
+is a character or a place (kind.txt). The page can also read markdown from the worlds
 folder - a character's section of characters.md, a place's section of world.md - to fill in
 the description. Standard library only; one thread per request, and the
 generation of a step runs in a thread of its own while the page polls."""
@@ -26,7 +26,7 @@ if os.getenv("SECRETS_FILE"):
     core.SECRETS = Path(os.getenv("SECRETS_FILE"))
 
 ROOT = Path(os.getenv("SHEETS_DIR") or core.HERE).resolve()            # where the characters live
-MD_ROOTS = [Path(p).resolve() for p in (os.getenv("MD_DIRS") or str(core.HERE.parent / "campaigns")).split(":") if p]
+MD_ROOTS = [Path(p).resolve() for p in (os.getenv("MD_DIRS") or str(core.HERE.parent / "data" / "worlds")).split(":") if p]
 PORT = int(os.getenv("PORT") or 8001)
 PREFIX = (os.getenv("PREFIX") or "").rstrip("/")     # "/sheets" when the room's app proxies to us
 DRY = bool(os.getenv("SHEETS_DRY"))
@@ -72,7 +72,7 @@ def save_stage(d, stage_id, st):
 def style_text():
     """The book's visual direction, if a brief is in reach: the first campaign's brief.md."""
     for root in MD_ROOTS:
-        for b in sorted(root.glob("*/production/brief.md")) if root.is_dir() else []:
+        for b in sorted(root.glob("*/comic/brief.md")) if root.is_dir() else []:
             m = re.search(r"^#+[^\n]*\b(visual|style|look)\b[^\n]*\n(.*?)(?=^#|\Z)", b.read_text(), re.S | re.M | re.I)
             if m:
                 return " ".join(m.group(2).split())[:600]
@@ -505,8 +505,8 @@ def campaigns():
 
 
 def room_file(d, name):
-    """production/<name> if the room has been there, else intake's copy, else the root."""
-    for rel in (f"production/{name}", f"preproduction/{name}", name):
+    """comic/<name> if the room has been there, else intake's copy in bible/, else the root."""
+    for rel in (f"comic/{name}", f"bible/{name}", name):
         if (d / rel).exists():
             return d / rel
     return None

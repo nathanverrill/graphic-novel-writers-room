@@ -4,9 +4,8 @@
 #   INSTANCE=two PORT=8010 docker compose -p writers-room-two \
 #       -f docker-compose.yml -f docker-compose.instance.yml up -d --build
 #
-# Its data lives in instances/<INSTANCE>/ (campaigns, agents, pricing.json, sheets-characters,
-# debug). Make that folder first, copied from the first instance or empty. Each world's API key is
-# in the instance's own state/, set in its website. The secrets folder (Sheets, Art only)
+# Its data lives in instances/<INSTANCE>/ (data/, agents, pricing.json, sheets-characters). Make that folder first, copied from the first instance or empty. Each world's API key is
+# in the instance's own data/state/, set in its website. The secrets folder (Sheets, Art only)
 # is shared read-only. Its SeaweedFS and OpenSearch volumes come from
 # the project name (-p), so its index and ledger are its own; their ports are not published.
 services:
@@ -14,10 +13,8 @@ services:
     ports: !override ["127.0.0.1:${PORT:-8010}:8000"]
     volumes: !override
       - ./instances/${INSTANCE:-two}/agents:/app/agents
-      - ./instances/${INSTANCE:-two}/campaigns:/app/campaigns
+      - ./instances/${INSTANCE:-two}/data:/app/data
       - ./instances/${INSTANCE:-two}/pricing.json:/app/pricing.json
-      - ./instances/${INSTANCE:-two}/debug:/app/debug
-      - ./instances/${INSTANCE:-two}/state:/app/state
   seaweedfs:
     ports: !override []
   opensearch:
@@ -25,5 +22,5 @@ services:
   sheets:
     volumes: !override
       - ./instances/${INSTANCE:-two}/sheets-characters:/app/sheets/characters
-      - ./instances/${INSTANCE:-two}/campaigns:/app/campaigns:ro
+      - ./instances/${INSTANCE:-two}/data/worlds:/app/data/worlds:ro
       - ${SECRETS_PATH:-./secrets}:/app/secrets:ro

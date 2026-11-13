@@ -1,14 +1,14 @@
 """Parallel five-pass intake against a fake provider, on a throwaway campaign."""
 import pathlib, shutil, tempfile, threading, time
 
-tmp = pathlib.Path(tempfile.mkdtemp()) / "campaigns"
+tmp = pathlib.Path(tempfile.mkdtemp()) / "worlds"
 tmp.mkdir(parents=True)
-from app import config; config.CAMPAIGNS_DIR = tmp
+from app import config; config.WORLDS_DIR = tmp
 from app import projects, intake, llm, openitems, review, usage
-projects.CAMPAIGNS_DIR = tmp; usage.ROOT = tmp.parent
+projects.WORLDS_DIR = tmp; usage.ROOT = tmp.parent
 
 slug = "testbook"; c = tmp / slug
-for sub in ("rules", "input", "references", "preproduction", "production"): (c / sub).mkdir(parents=True)
+for sub in ("rules", "input", "references", "bible", "comic"): (c / sub).mkdir(parents=True)
 
 NAMES = ["Ana Rey", "Tomas Reed", "Keel", "Halyard", "Grandmother Phantum", "Cassian Lock"]
 def source(title, n):

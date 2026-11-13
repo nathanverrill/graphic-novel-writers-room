@@ -4,8 +4,8 @@ It reads what the room already keeps and calls what the room already does - rend
 drawing, the lettering layer for words, the story desk for character locks. The one thing it adds
 is a copy of every drawing before it is drawn again:
 
-    campaigns/<slug>/renders/sunburst/previous/<time>/art/p01.png
-    campaigns/<slug>/renders/sunburst/previous/<time>/lettered/p01.png
+    data/worlds/<slug>/renders/sunburst/previous/<time>/art/p01.png
+    data/worlds/<slug>/renders/sunburst/previous/<time>/lettered/p01.png
 
 so "bring back the earlier drawing" is always one button away."""
 import json

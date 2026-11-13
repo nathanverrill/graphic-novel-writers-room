@@ -606,7 +606,7 @@ class Intake:
             if not chosen:
                 continue
             text.append(heading)
-            text += [f"## campaigns/{name}\n\n{body}" for _, name, body in chosen]
+            text += [f"## worlds/{name}\n\n{body}" for _, name, body in chosen]
         for name in self.role.reads:
             body = projects.read_artifact(self.slug, name, desk=projects.PRE)
             if body:
@@ -684,7 +684,7 @@ class Intake:
         settled = self.material([projects.RULES])
         if settled:
             text.append("# The showrunner's rules - settled, so nothing here is an open item")
-            text += [f"## campaigns/{name}\n\n{body}" for _, name, body in settled]
+            text += [f"## worlds/{name}\n\n{body}" for _, name, body in settled]
         if note:
             text += ["# Note from the showrunner", note]
         return "\n\n".join(text)
@@ -715,11 +715,11 @@ class Intake:
         shelf = self.material([projects.REFERENCES])
         if shelf:
             text.append("# Research and reference material - a source for options, never canon")
-            text += [f"## campaigns/{name}\n\n{body}" for _, name, body in shelf]
+            text += [f"## worlds/{name}\n\n{body}" for _, name, body in shelf]
         settled = self.material([projects.RULES])
         if settled:
             text.append("# The showrunner's rules - an option may not contradict these")
-            text += [f"## campaigns/{name}\n\n{body}" for _, name, body in settled]
+            text += [f"## worlds/{name}\n\n{body}" for _, name, body in settled]
         if note:
             text += ["# Note from the showrunner", note]
         return "\n\n".join(text)
@@ -737,7 +737,7 @@ class Intake:
         settled = self.material([projects.RULES])
         if settled:
             text.append("# The showrunner's rules - some settle a fact, many do not")
-            text += [f"## campaigns/{name}\n\n{body}" for _, name, body in settled]
+            text += [f"## worlds/{name}\n\n{body}" for _, name, body in settled]
         answers = resolved(self.slug)
         if answers:
             text.append("# The showrunner's decisions - each settles something")
@@ -802,14 +802,14 @@ class Intake:
         settled = self.material([projects.RULES])
         if settled:
             text.append("# The showrunner's rules")
-            text += [f"## campaigns/{name}\n\n{body}" for _, name, body in settled]
+            text += [f"## worlds/{name}\n\n{body}" for _, name, body in settled]
         if self.research_needed(work):
             shelf = self.material([projects.REFERENCES])
             if shelf:
                 text.append("# Research and reference material\n"
                             "Here because a decision above rests on it. Use it for that decision "
                             "and nothing else.")
-                text += [f"## campaigns/{name}\n\n{body}" for _, name, body in shelf]
+                text += [f"## worlds/{name}\n\n{body}" for _, name, body in shelf]
         tuned = voices.all_tuning_md(self.slug)
         if tuned:
             text.append("# Voice tuning - the showrunner's, from talking with the characters\n"
@@ -1179,5 +1179,5 @@ WHOLE_AGAIN = ("\n\n# Again, whole\nYour last reply was far shorter than the fil
                "the ENTIRE file: every section, every entry, every line, word for word except where a "
                "decision or a note above changes it. If nothing above reaches this file, return it "
                "exactly as it is. Never return a note about the file instead of the file.")
-FOLDER_NOTE = "campaigns/<campaign>/voices/"
+FOLDER_NOTE = "data/worlds/<world>/voices/"
 GUIDES_PASS = {"1": SYNTHESIS, "4": REVISION}

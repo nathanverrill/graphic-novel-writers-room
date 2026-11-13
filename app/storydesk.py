@@ -10,7 +10,7 @@ Three views of one desk's files (pre-production by default, the desk development
                 carry it, how strongly, and what would make it stronger. Saved beside story.md
                 as structure-<framework>.json, with the story's hash, so a stale check says so.
     locks       each character's visual lock as the page prompts paste it (characters.md) beside
-                its drawn lock (campaigns/<slug>/style/locks/<name>-<model>/lock.png). Edit the
+                its drawn lock (data/worlds/<slug>/style/locks/<name>-<model>/lock.png). Edit the
                 words; compare the drawing with the words (a vision model lists what differs and
                 proposes revised words); redraw the drawing with Sunburst from the plate, the old
                 lock and the words, art-checked. A redraw is a candidate until you keep it; the

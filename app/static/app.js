@@ -275,7 +275,7 @@ async function refreshArtifacts(fresh) {
   $("#refs-summary").textContent = `${using.length} of ${state.library.length} library files · ${kb} KB to the Script Coordinator`;
   $("#refs-summary").classList.toggle("cfg-error", kb > 120);
 
-  $("#edit").disabled = !!state.version || (state.artifact || "").startsWith("campaigns/");
+  $("#edit").disabled = !!state.version || (state.artifact || "").startsWith("worlds/");
   loadCosts();
   loadPreviews();
   loadPrompts();
@@ -285,16 +285,16 @@ async function refreshArtifacts(fresh) {
   $("#output-files").innerHTML = key.filter((n) => files.some((a) => a.name === n)).map((n) =>
     `<button class="chip" data-name="${n}" type="button">${n}</button>`).join("") || "<span class='path'>nothing written yet</span>";
   $("#output-where").innerHTML = `Each finished round also saves these on your computer in ` +
-    `<code>writers-room/${esc(p.output)}/</code> (page-prompts.md, pages/, story/).`;
+    `<code>data/${esc(p.output)}/</code> (page-prompts.md, pages/, story/).`;
 
   $("#artifacts").innerHTML = files.slice().reverse().map((a) => `
     <li data-name="${a.name}" class="${a.name === state.artifact ? "active" : ""} ${a.name === fresh ? "fresh" : ""}">
       <span>${esc(a.name)}</span><small>${ago(a.modified)}</small></li>`).join("");
   $("#ref-count").textContent = `(${refs.length})`;
   $("#references").innerHTML = refs.map((r) => `
-    <li data-name="campaigns/${esc(r.name)}" class="${"campaigns/" + r.name === state.artifact ? "active" : ""}">
+    <li data-name="worlds/${esc(r.name)}" class="${"worlds/" + r.name === state.artifact ? "active" : ""}">
       <span>${esc(r.name)}</span><small><span class="src">${r.kind === "drafts" ? "idea draft · " : ""}${r.source}</span> ${Math.max(1, Math.round(r.size / 1000))} KB</small></li>`).join("")
-    || `<li class="path">none — add .md files to campaigns/${esc(state.project)}/rules/ or /input/</li>`;
+    || `<li class="path">none — add .md files to data/worlds/${esc(state.project)}/rules/ or /input/</li>`;
   $("#image-count").textContent = `(${images.length})`;
   $("#gallery").innerHTML = images.slice().reverse().map((n) =>
     `<a href="${base()}images/${n}" target="_blank" title="${esc(n)}"><img src="${base()}images/${n}" alt="${esc(n)}" loading="lazy"></a>`).join("")
@@ -324,7 +324,7 @@ async function showArtifact(name) {
   if (!$("#editor").hidden && !confirm("Discard unsaved edits?")) return;
   state.artifact = name;
   let text;
-  const path = name.startsWith("campaigns/") ? `library/${encodeURI(name.slice(10))}` : `artifacts/${name}`;
+  const path = name.startsWith("worlds/") ? `library/${encodeURI(name.slice("worlds/".length))}` : `artifacts/${name}`;
   try { text = await api(`${base()}${path}`); }
   catch { $("#viewer").hidden = true; return; }
   $("#viewer").hidden = false;
@@ -332,7 +332,7 @@ async function showArtifact(name) {
   renderInto($("#rendered"), text, base());
   $("#editor").value = text;
   setEditing(false);
-  $("#edit").disabled = !!state.version || name.startsWith("campaigns/");
+  $("#edit").disabled = !!state.version || name.startsWith("worlds/");
   document.querySelectorAll("#artifacts li, #references li").forEach((li) => li.classList.toggle("active", li.dataset.name === name));
 }
 
@@ -1050,7 +1050,7 @@ $("#search-hits").onclick = (e) => {
   const card = e.target.closest("[data-hit]");
   if (!card) return;
   const hit = state.hits[Number(card.dataset.hit)];
-  showArtifact(hit.scope.startsWith("project:") ? hit.file : `campaigns/${hit.name || hit.file}`);
+  showArtifact(hit.scope.startsWith("project:") ? hit.file : `worlds/${hit.name || hit.file}`);
 };
 $("#search-reindex").onclick = async () => {
   $("#search-note").textContent = "reindexing…";

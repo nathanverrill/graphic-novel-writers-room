@@ -41,9 +41,9 @@ async def lifespan(_app):
     from . import health
     health.log_startup()     # the commit, every setting (keys masked), and any misconfiguration
     objectstore.start()      # no-op unless S3_ENDPOINT is set
-    for slug in projects.list_projects():     # a campaign laid out the old way gets its two desks
-        if projects.migrate(slug):
-            print(f"{slug}: output/ is now production/, and preproduction/ holds intake's files", flush=True)
+    if projects.seed_example():               # an empty instance starts with the example world
+        print("worlds: none yet, so the example world was copied in", flush=True)
+    for slug in projects.list_projects():
         for rid in projects.close_stale_rounds(slug):
             print(f"{slug}: round {rid} was running when the app last stopped; marked interrupted", flush=True)
         if magic.close_stale(slug):
@@ -447,7 +447,8 @@ def get_project(slug: str, desk: str = projects.PROD):
             "magic": magic.state(slug),
             **phases.state(slug),
             "library": projects.library(slug),
-            "output": f"production/{slug}"}
+            "world": projects.world(slug),
+            "output": f"worlds/{slug}/{projects.DESK_DIRS[projects.PROD]}"}
 
 
 @app.post("/api/projects/{slug}/export")

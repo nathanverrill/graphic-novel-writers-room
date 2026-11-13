@@ -15,14 +15,14 @@ For each model and each page of layouts.md:
     lettered   the overlay composited over the art: the words exactly the script's, the art
                unchanged. Editing words letters the page again, free
 
-    campaigns/<slug>/renders/<model>/art/p01.png
-    campaigns/<slug>/renders/<model>/overlay/p01.svg, p01.png
-    campaigns/<slug>/renders/<model>/lettered/p01.png
-    campaigns/<slug>/renders/status.json      page by page: done, failed, how long, what it cost
+    data/worlds/<slug>/renders/<model>/art/p01.png
+    data/worlds/<slug>/renders/<model>/overlay/p01.svg, p01.png
+    data/worlds/<slug>/renders/<model>/lettered/p01.png
+    data/worlds/<slug>/renders/status.json      page by page: done, failed, how long, what it cost
 
 A character's lock for a model is the campaign's own "<name>-<model>" folder under
-campaigns/<slug>/style/locks/ (built in Sheets, then kept with the campaign); the plate is
-campaigns/<slug>/style/plate.* - both are one book's look, never shared across campaigns. A page is drawn once; drawing
+data/worlds/<slug>/style/locks/ (built in Sheets, then kept with the campaign); the plate is
+data/worlds/<slug>/style/plate.* - both are one book's look, never shared across worlds. A page is drawn once; drawing
 it again is asked for by name. Runs in a thread per model, a few pages at a time, and picks up
 where it stopped.
 """
@@ -78,7 +78,7 @@ def _update(slug, tag, page=None, **changes):
 # ---- references ------------------------------------------------------------------------------
 
 def plate(slug):
-    """The campaign's own style plate (campaigns/<slug>/style/plate.*). A plate is one book's
+    """The campaign's own style plate (data/worlds/<slug>/style/plate.*). A plate is one book's
     look, so a campaign without one gets none - never another campaign's."""
     d = projects.campaign_dir(slug) / "style"
     found = sorted(d.glob("plate.*")) if d.is_dir() else []
@@ -105,7 +105,7 @@ def lock_for(slug, name, tag, bible=""):
     """The model's kept lock of a character: the subject folder whose name, less "-<model>",
     is in the character's full name (cassian-lock-gemini for DIRECTOR CASSIAN LOCK).
 
-    Locks are the campaign's own, under campaigns/<slug>/style/locks/ - a cast belongs to one
+    Locks are the campaign's own, under data/worlds/<slug>/style/locks/ - a cast belongs to one
     book, so another campaign's lock is never matched, whatever the names share."""
     base = projects.campaign_dir(slug) / "style" / "locks"
     words = set(re.findall(r"[a-z0-9]+", full_name(name, bible).lower()))

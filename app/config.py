@@ -9,14 +9,16 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# The data folders default to the checkout; each can be set by env, so the code and the
-# book don't have to live in one folder (and tests can point at a temp one).
+# Everything the app writes lives in one data folder, never in git: data/worlds, data/logs,
+# data/state, data/debug. Each can be set by env (tests point them at a temp folder).
 AGENTS_DIR = Path(os.environ.get("AGENTS_DIR") or ROOT / "agents")   # one folder per agent, plus agents.json
-CAMPAIGNS_DIR = Path(os.environ.get("CAMPAIGNS_DIR") or ROOT / "campaigns")   # a campaign is a project: rules/ · input/ · preproduction/ · production/
-# the desks inside a campaign - preproduction/ and production/ - are named in projects.py
+DATA_DIR = Path(os.environ.get("DATA_DIR") or ROOT / "data")
+WORLDS_DIR = Path(os.environ.get("WORLDS_DIR") or DATA_DIR / "worlds")   # one folder per world: world.json · rules/ · input/ · bible/ · comic/
+EXAMPLE_WORLD = ROOT / "examples" / "worlds" / "example"   # copied into an empty WORLDS_DIR (projects.seed_example)
+# the folders inside a world - bible/ and comic/ - are named in projects.py
 TOOLS_DIR = AGENTS_DIR / "tools"       # what an agent can call: one json schema per tool
-LOGS_DIR = Path(os.environ.get("LOGS_DIR") or ROOT / "logs")      # usage ledger
-DEBUG_DIR = Path(os.environ.get("DEBUG_DIR") or ROOT / "debug")   # last run's prompts and raw replies (app/intake.py)
+LOGS_DIR = Path(os.environ.get("LOGS_DIR") or DATA_DIR / "logs")      # usage ledger
+DEBUG_DIR = Path(os.environ.get("DEBUG_DIR") or DATA_DIR / "debug")   # last run's prompts and raw replies (app/intake.py)
 PRICING_FILE = ROOT / "pricing.json"
 REFERENCE_MODES = ("full", "list")
 
@@ -199,10 +201,11 @@ SETTINGS = [
     ("TOOL_URLS", "", "sprint tools' links: name=url,name=url (default: local ports)", False),
     ("GIT_SHA", "", "the commit this image was built from (set at build)", False),
     ("AGENTS_DIR", "", "agents folder, if not ./agents", False),
-    ("CAMPAIGNS_DIR", "", "campaigns folder, if not ./campaigns", False),
-    ("LOGS_DIR", "", "logs folder, if not ./logs", False),
-    ("DEBUG_DIR", "", "debug folder, if not ./debug", False),
-    ("STATE_DIR", "", "job records and the worlds' locked keys, if not ./state", False),
+    ("DATA_DIR", "", "data folder, if not ./data", False),
+    ("WORLDS_DIR", "", "worlds folder, if not data/worlds", False),
+    ("LOGS_DIR", "", "logs folder, if not data/logs", False),
+    ("DEBUG_DIR", "", "debug folder, if not data/debug", False),
+    ("STATE_DIR", "", "job records and the worlds' locked keys, if not data/state", False),
     ("WRITERS_ROOM_SECRET", "", "locks each world's API key (or WRITERS_ROOM_SECRET_FILE)", True),
 ]
 

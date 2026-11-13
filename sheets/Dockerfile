@@ -4,8 +4,8 @@ FROM ${PYTHON_IMAGE}
 RUN groupadd -g 1000 app && useradd -u 1000 -g app -m -s /usr/sbin/nologin app
 WORKDIR /app
 COPY sheets/sheets.py sheets/server.py sheets/steps.txt sheets/steps-place.txt sheets/README.md /app/sheets/
-RUN mkdir -p /app/sheets/characters /app/campaigns /app/secrets && chown -R app:app /app
-ENV SHEETS_DIR=/app/sheets/characters MD_DIRS=/app/campaigns SECRETS_FILE=/app/secrets/keys.json PORT=8001 \
+RUN mkdir -p /app/sheets/characters /app/data/worlds /app/secrets && chown -R app:app /app
+ENV SHEETS_DIR=/app/sheets/characters MD_DIRS=/app/data/worlds SECRETS_FILE=/app/secrets/keys.json PORT=8001 \
     PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8001

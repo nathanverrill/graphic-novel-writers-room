@@ -217,34 +217,29 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# --- writers room ---
+# --- world builder ---
 .env
 .venv/
 __pycache__/
 .DS_Store
-logs/*
-!logs/.gitkeep
 
-# A campaign is the work: canon/, input/ and the room's output/ are all committed.
-
-# API keys, saved per provider from the UI
-secrets/
+# Everything the app writes: data/worlds (the work), data/logs, data/state (jobs, locked API
+# keys), data/debug. Never in git; back it up. The example world is examples/worlds/example/.
+data/
+# the old layout, until scripts/to_worlds.py has moved a checkout over
+campaigns/
+logs/
+state/
 debug/
 
-# big binary scans in _morgue: nothing in the room reads them
-campaigns/_morgue/prosperity-drafts/*.pdf
+# Sheets, Art and the sprint tools' own keys, until they call the app's API (plan step 5)
+secrets/
 
 # the sheet builder: images and picks stay local
 sheets/characters/*
 !sheets/characters/.gitkeep
 sheets/backup/
 instances/
-
-# rendered pages: large, and remade from the packets and locks (app/render.py)
-campaigns/*/renders/
-
-# the overnight runs: PDFs and PNGs, large (scripts/overnight.py)
-overnight/
 
 # Art Department projects: plates, sheets and every roll (art/server.py)
 art/data/
@@ -260,27 +255,3 @@ spine/data/
 station/data/
 nemesis/data/
 canon/data/
-
-
-# generated output, large and remade by the room: never committed (tracked files stay tracked)
-# copies kept before each redraw or lettering, and the call logs of each run (app/studio.py)
-campaigns/*/production/previous/
-campaigns/*/preproduction/previous/
-# lettered pages and key page images (app/lettering.py, app/keypages.py)
-campaigns/*/production/pages/*.svg
-campaigns/*/keypages/*.jpg
-campaigns/*/keypages/*.png
-# morgue images: old designs and reference scans
-campaigns/_morgue/**/*.png
-campaigns/_morgue/**/*.jpg
-# lock history and candidate images the Studio writes while locking a character (generated)
-campaigns/*/style/locks/*/previous/
-campaigns/*/style/locks/*/previous-v*.png
-campaigns/*/style/locks/*/candidates/
-campaigns/*/style/props/previous-v*.png
-
-# the art check eval set: drawings and their answers live with the campaign data, like renders/
-campaigns/*/_evals/
-
-# job records kept across restarts (app/jobs.py)
-state/

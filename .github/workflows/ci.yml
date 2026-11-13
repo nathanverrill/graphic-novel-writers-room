@@ -47,7 +47,7 @@ jobs:
         run: docker compose build app sheets art
       - name: smoke test the stack
         run: |
-          mkdir -p instances/ci/{campaigns,debug,sheets-characters} secrets logs
+          mkdir -p instances/ci/data/worlds instances/ci/sheets-characters secrets && chmod -R a+rwX instances/ci
           cp -R agents instances/ci/agents && cp pricing.json instances/ci/pricing.json
           export INSTANCE=ci PORT=8000
           docker compose -p ci -f docker-compose.yml -f docker-compose.instance.yml --profile mock up -d

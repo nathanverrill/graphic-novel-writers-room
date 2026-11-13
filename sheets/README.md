@@ -35,7 +35,7 @@ open that step.
 from three models), click the closest, say what is off, **Roll again from the pick**, until
 one is right, then **Keep** (or **Lock**). Kept steps say so and point to the next. Every roll
 is kept under `runs/<stage>/rN/`; what you keep lands in `sheets/characters/<name>/set/`
-with a caption. The campaigns folder is mounted read only; the OpenRouter key comes from
+with a caption. The worlds folder (data/worlds) is mounted read only; the OpenRouter key comes from
 the room's `secrets/keys.json`.
 
 ## A lock from a reference image

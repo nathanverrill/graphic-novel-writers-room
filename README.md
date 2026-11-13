@@ -77,7 +77,7 @@ docker compose up -d --build
 Open http://localhost:8000 and:
 
 1. **Create a campaign** on the front page — a title and a one-line pitch.
-2. **Add your material**: drop `.md` files into `campaigns/<slug>/input/` (anything to read),
+2. **Add your material**: drop `.md` files into `data/worlds/<slug>/input/` (anything to read),
    `rules/` (what the book must not contradict), `drafts/` (chapters already written) and
    `references/` (research to draw on). They are plain files on your disk — no upload step,
    and git keeps their history.
@@ -242,7 +242,7 @@ document is about that screen. The two link to each other: the footer on `/`, th
 ## The Studio
 
 `/studio` puts every book on one shelf and opens one book at a time in four modes, with the
-room's machinery out of sight (`app/studio.py`, state under `campaigns/<slug>/studio/`):
+room's machinery out of sight (`app/studio.py`, state under `data/worlds/<slug>/studio/`):
 
 | Mode | What it does |
 |---|---|
@@ -450,7 +450,7 @@ Every round is a complete folder, and every file name carries the project and ro
 file means the same thing wherever it ends up:
 
 ```
-campaigns/<slug>/production/previous/
+data/worlds/<slug>/comic/previous/
   <slug>-r01-ai/        the room's work
     <slug>-r01-ai-page-prompts.md, -script.md, -layouts.md, -brief.md, -taste-writers.md …
     <slug>-r01-ai-p03-prompt.md      the page's prompt for the image model
@@ -466,7 +466,7 @@ campaigns/<slug>/production/previous/
   <slug>-r04-final/     the approved book: <slug>-r04-final-book-prompts.md, per-page prompts
 ```
 
-Rounds are numbered in one sequence. The desk (`campaigns/<slug>/production/*.md`, or `preproduction/` for intake) is the live copy
+Rounds are numbered in one sequence. The desk (`data/worlds/<slug>/comic/*.md`, or `bible/` for intake) is the live copy
 the agents read and write; `locks.json`, `review-draft.json` and `round-settings.json` sit beside
 it, and every finished round is kept under the desk's `previous/`.
 
@@ -506,14 +506,16 @@ docker compose up -d --build      # http://localhost:8000
 (reached as `/sheets` and `/art` on the app's port). Ollama stays on your machine — the app
 reaches it at `host.docker.internal:11434`.
 
-**Configuration** — `agents/` (with its skills and tools), `campaigns/` and
-`pricing.json` — is mounted from this folder, so you edit it in place, and a saved file is
-reindexed about a second later.
+**Configuration** — `agents/` (with its skills and tools) and `pricing.json` — is mounted from
+this folder, so you edit it in place, and a saved file is reindexed about a second later.
 
-**The work is `campaigns/`, bind-mounted from this folder** — the room reads `rules/` and
-`input/` and writes `preproduction/` (intake) and `production/` (everything after), all as plain files on your disk, so you can open them in an
-editor and git keeps their history. Rebuilding or recreating the container loses nothing,
-because nothing the room made lives inside it.
+**The work is `data/`, bind-mounted from this folder and never in git** — `data/worlds/<world>/`
+for each world, plus `data/logs/`, `data/state/` (job records, each world's locked API key) and
+`data/debug/`. The room reads a world's `rules/` and `input/` and writes `bible/` (intake) and
+`comic/` (everything after), all as plain files on your disk. Rebuilding or recreating the
+container loses nothing, because nothing the room made lives inside it. **Back `data/` up**: git
+no longer keeps the work. An empty `data/worlds/` starts with `examples/worlds/example/`.
+A checkout laid out the old way (`campaigns/`) is copied over with `scripts/to_worlds.py`.
 
 Only the usage ledger (`logs/usage.jsonl`) goes to **SeaweedFS**, the S3-compatible store whose
 storage is the `seaweedfs-data` volume. `docker compose down -v` deletes that volume and the
@@ -578,7 +580,7 @@ Eight standalone web apps grew out of the Avalanche hackathon (September 2026). 
 folder holding one small FastAPI file, one HTML page and a Dockerfile — no code shared with the
 room — each deployed on its own, with all state in one bucket per instance. Each app has an **API key** button: the OpenRouter key is pasted once
 and stored in the bucket, and everyone on the link shares it. Their output feeds the room by
-dropping files into a campaign's `input/` (see `campaigns/avengers/input/` for exports).
+dropping files into a campaign's `input/` (a world's `input/` holds what was exported).
 
 | Folder | App | What it is |
 |---|---|---|
@@ -649,7 +651,7 @@ it per panel or item (`"invert": true` — which also tells the image model the 
 and you can paint it in the editor with the **invert brush** or **⌘I**. Review diffs report
 inversion changes, and locks keep them.
 
-(The ASCII Artist, which drew full pages in ASCII, is retired to `campaigns/_morgue/ascii_artist/`.)
+(The ASCII Artist, which drew full pages in ASCII, is retired; it is in git history and the archived morgue.)
 
 ### Editing the sketch in place
 
@@ -674,7 +676,7 @@ Past rounds are read-only.
 
 ## Morgue
 
-`campaigns/_morgue/` keeps reviewed documents we don't use but don't want to lose, with a README
+Each world's `_morgue/` keeps reviewed documents we don't use but don't want to lose, with a README
 noting what was adopted from each and why the rest wasn't. It is there so a person can find an
 old document again, and nothing in it reaches an agent — the leading underscore is the rule (see
 **The library**).
@@ -772,7 +774,7 @@ Every finished round, review and finalize also writes `page-prompts.md` and
 `pages/pNN-prompt.md` to the campaign's `production/`, beside the script and the layouts that
 produced them — overwritten each time, with every earlier round kept under the desk's `previous/`.
 **Save to output folder** does it on demand. There is nothing to fetch: the files are in
-`campaigns/<slug>/production/` on your disk.
+`data/worlds/<slug>/comic/` on your disk.
 
 **Page numbers.** Every page prompt asks for the page number in small light-blue lettering in
 the top-left corner (`PAGE 2`). Set **Chapter** in **The room** tab and page 1 reads
@@ -785,9 +787,8 @@ comes back truncated and the call is retried.
 
 ## The library
 
-**A campaign is the project.** There is no separate `projects/` folder and no separate
-`production/` folder: `campaigns/prosperity/` holds the whole of it, and opening that folder is
-opening the work. The Script Coordinator reads `rules/`, `input/`, `drafts/` and `references/`, and the room writes two desks — `preproduction/`, intake's, and `production/`, which starts from a copy of it —
+**A world is the project.** `data/worlds/<world>/` holds the whole of it, and opening that
+folder is opening the work. The Script Coordinator reads `rules/`, `input/`, `drafts/` and `references/`, and the room writes two desks — `bible/`, intake's, and `comic/`, which starts from a copy of it —
 the agents share — the script, the layouts, the page prompts, the settings, and every finished
 round under the desk's `previous/`.
 
@@ -813,7 +814,7 @@ list: what your material leaves undecided or contradicts itself on. You approve 
 files at the first gate. In development their owners decide what is open and build what is
 missing, in the same files — there is no second copy — and the Director's `brief.md` says what
 the book is and wins wherever it differs. The Script Coordinator organizes; it decides
-nothing. A file reaches it under its real path, `campaigns/<campaign>/<folder>/<file>`.
+nothing. A file reaches it under its real path, `worlds/<world>/<folder>/<file>`.
 
 **The pre-production desk is at `/preproduction`.** Intake stops for you between pass 3 and
 pass 4, and that screen is where the waiting happens: the material going in, the documents the
@@ -856,7 +857,7 @@ a page where the story allows, a splash for a big moment. The draft edit counts 
 that way and sets the book's page count to the total; the writer and the Layout Agent are held
 to the same limits.
 
-**Key pages lock the look and the words.** Finished pages go in `campaigns/<slug>/keypages/` as
+**Key pages lock the look and the words.** Finished pages go in `data/worlds/<slug>/keypages/` as
 `ch01-p01.md` (purpose, description, dialogue, layout, notes) and `ch01-p01.jpg` (the page as drawn
 and lettered). A key page is chapter N's page K; the chapter map puts it in the book. Its art is
 sent to every agent that sees images as the book's style reference, rides in the packet zip, and
@@ -885,8 +886,8 @@ what each model was shown.
 model, art only, with no lettering on it. Every page is drawn from its packet with
 reference images: Sheets' style plate (the book's look), the page's key art when it has one, and
 that model's own kept lock of every character on the page - built in Sheets, kept with the
-campaign under `campaigns/<slug>/style/locks/<name>-<model>/`, like the style plate at
-`campaigns/<slug>/style/plate.*`; a plate or lock is one book's look and is never shared
+campaign under `data/worlds/<slug>/style/locks/<name>-<model>/`, like the style plate at
+`data/worlds/<slug>/style/plate.*`; a plate or lock is one book's look and is never shared
 across campaigns. Pages are drawn eight at a time (`RENDER_WORKERS` in `.env`; the provider's rate limit is the
 ceiling); drawn pages are kept, and one page can be drawn again.
 
@@ -912,7 +913,7 @@ item lands mid-page, selected, ready to drag. Every change writes back to the pa
 `layouts.md`, so production, the packets and the sketch all say the same thing. **Letter this
 page** / **Letter all pages** composite the layer over the drawn art on the server (cairo),
 and each version downloads from `/renders` as a zip of PNGs or as a single multi-page PDF.
-Renders live in `campaigns/<slug>/renders/` and are not committed.
+Renders live in `data/worlds/<slug>/renders/` and are not committed.
 
 **Voices** (`/voices`) is a dialog simulator. Pick who to talk to, who you are - another
 character, or a stranger in the world - and when in the story: a page of the page plot, or a
@@ -921,7 +922,7 @@ only up to that moment. They talk on the picked writer's model (Writer A until o
 the voice you tune is the voice that writes the script. Mark their lines **that's them** or
 **not them** (with how they would really say it, and why), or add a note on the voice as a whole;
 **say it again** redraws a line with the voice as tuned now. The tuning shapes the conversation at
-once and is kept in `campaigns/<slug>/voices/` - `<character>.json`, and `<character>.md` for
+once and is kept in `data/worlds/<slug>/voices/` - `<character>.json`, and `<character>.md` for
 intake - with every conversation under `voices/chats/`. It is a proposal: the next **Update
 canon** carries it into that character's Voice in `characters.md`, and until it has, pre-production
 cannot be approved.
@@ -1128,31 +1129,27 @@ does most of the building. With chapters already written (Prosperity), they go i
 drafts play them, and development is mostly deciding what to keep. Drafts are idea drafts
 either way — the room writes its own version.
 
-One folder per campaign, and the same words inside each, so a person opening any folder knows
-what they are looking at:
+One folder per world, and the same words inside each, so a person opening any folder knows
+what they are looking at (docs/plans/world-builder.md):
 
 ```
-campaigns/
-  prosperity/
-    rules/          what the book must not contradict: hard-sf-rules.md
-    input/          anything you want read, any quality: notes, sketches, plans — empty for now
-    drafts/         pages or chapters already written: the script draft. Empty when a book starts from scratch
+data/worlds/
+  <world>/
+    world.json      its name and settings
+    rules/          what the book must not contradict
+    input/          anything you want read, any quality: notes, sketches, plans
+    drafts/         pages or chapters already written. Empty when a book starts from scratch
     references/     material to draw on, grouped for your own sake
-    preproduction/  intake's desk: characters, world, story, facts, open items, and its rounds
-    production/     the room's desk from development on: brief, script, layouts, page prompts, previous/
-  avalanche/        the hackathon: team 1's book (Scott Base — Sitara, Nayah, the Falcon bunker)
-  avalanche-2/      the hackathon: team 2's book (McMurdo — Roman, TJ, Clear Spring Global, Nexus)
-  avengers/         the crossover: both teams' stories true in one world, one TJ, one threat
-                    (rules/avengers.md is the convergence rule; its input/ holds both teams'
-                    docs and the work exported from the sprint tools)
-  _morgue/          clippings kept for people, so an old document is never lost
+    bible/          intake's desk: characters, world, story, facts, open items, and its rounds
+    comic/          the room's desk from development on: brief, script, layouts, page prompts, previous/
+    _morgue/        this world's clippings, kept for people, so an old document is never lost
 ```
 
 **One question decides where a file goes: does it bind the book?** `rules/` binds — the bible,
 each chapter's own truth, who each character is. (Not to be confused with **the showrunner's
 standing rules**, which are how you want the room to work and live in `taste-writers.md`.)
-Nothing else in a campaign binds: `input/` for anything you want read at any quality,
-`drafts/` for what is already written, `references/` for material to draw on, `preproduction/` and `production/` for what the room wrote.
+Nothing else in a world binds: `input/` for anything you want read at any quality,
+`drafts/` for what is already written, `references/` for material to draw on, `bible/` and `comic/` for what the room wrote.
 
 **Only `rules/` binds**, so a folder you invent inside a campaign is non-binding by default —
 group your material however suits you, and you cannot turn a rough note into canon by filing it
@@ -1183,9 +1180,10 @@ happens in it and how its people talk, and reaches the Script Coordinator under 
 A file is
 named by its path, so `prosperity/rules/chapter-04.md` and
 `prosperity/drafts/chapter-04.md` are two different things and are read as what they are.
-A new campaign is `mkdir -p campaigns/<name>/{rules,input,drafts,references,output}`, which is what **+ New campaign** does.
+A new world is `data/worlds/<name>/` with `world.json`, `rules/`, `input/`, `drafts/`,
+`references/`, `bible/` and `comic/`, which is what **+ New campaign** makes.
 
-And a third rule that is only a naming convention: **inside the library — `campaigns/` — a
+And a third rule that is only a naming convention: **inside the library — `data/worlds/` — a
 folder whose name starts with an underscore is not library material.**
 The room skips it when it lists the library, when a round carries references into a prompt, and
 when an agent asks for a file by name; `never_read` in `app/projects.py` is the whole of it, and
@@ -1193,7 +1191,7 @@ there is no list of special folder names anywhere. Those folders are for people.
 either, so the underscore says nothing there: `agents/_shared/` is given to every role.)
 
 **A campaign reads its own folder and never another campaign's.** That is a folder rule, not
-a setting: the room only ever walks `campaigns/<the campaign that is running>/`. Material two
+a setting: the room only ever walks `data/worlds/<the world that is running>/`. Material two
 books share is copied into each (`hard-sf-rules.md` sits in both campaigns' `rules/`). So Prosperity is not told about emperor penguins because Avalanche exists, a new
 campaign cannot reach into the others, and a file you drop into a campaign's `input/` is read
 the moment you save it, with nothing to add to a list. It holds for a file asked for by name
@@ -1206,7 +1204,7 @@ a hash of each.
 
 The campaign's files are the campaign's files: edit them in place. The scripts that once
 split a long source document into them were one-off utilities for importing older material,
-and they are retired to `campaigns/_morgue/utilities/`.
+and they are retired (git history, and the archived morgue).
 
 **What a reference is.** Four kinds, each arriving under its own heading so the Script Coordinator is
 told which it is reading:
@@ -1235,7 +1233,7 @@ Designer, the writers, the Layout Agent and the Continuity Editor. (The First Re
 and the Letterer reads only the pages, so neither gets them.) `facts.md` is the
 fact-checker's list — every checkable statement in the material, one per line, tagged with the
 material's own label and its source — and the Continuity Editor reads it beside the book. An
-agent that asks `read_artifact` for a file under `campaigns/` is refused and pointed at the three files.
+agent that asks `read_artifact` for a file under `worlds/` is refused and pointed at the three files.
 
 ## Changing the words, and translating them
 
@@ -1481,7 +1479,7 @@ claude mcp add --transport http writers-room http://localhost:8000/mcp/
 |---|---|
 | `list_projects` | the campaigns you can run, by name |
 | `list_artifacts` | a project's room files and its reference material |
-| `read_artifact` | one file, e.g. `script.md` or `campaigns/prosperity/rules/alpha.md` |
+| `read_artifact` | one file, e.g. `script.md` or `worlds/my-world/rules/alpha.md` |
 | `write_artifact` | overwrite one room file with complete markdown |
 | `search_room` | hybrid search over the library, the skills and a project's files |
 | `provoke` | three cards, a word and a target heading drawn from the project's story or script |

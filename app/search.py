@@ -25,7 +25,7 @@ import urllib.request
 from collections import Counter
 
 from . import projects
-from .config import CAMPAIGNS_DIR, env
+from .config import WORLDS_DIR, env
 
 INDEX = "writers-room"
 _CORPUS = {"df": Counter(), "docs": 0}   # word counts from the last full pass
@@ -173,7 +173,7 @@ def library_files():
 
     The scope is where it sits — my-world/rules, my-world/input — so a search can
     ask one campaign, or one kind of material, without knowing the file names."""
-    return [(f["name"], CAMPAIGNS_DIR / f["name"], f["group"], f["kind"]) for f in projects.library()]
+    return [(f["name"], WORLDS_DIR / f["name"], f["group"], f["kind"]) for f in projects.library()]
 
 
 def project_files(slug):
@@ -372,10 +372,10 @@ def indexed_as(path):
 
     Rebuilt from the path rather than looked up, because forget() runs after the file is gone
     and describe() can only find a file that still exists. A library file is keyed by its
-    library name and the folder it sat in; a file on a campaign's desk by its bare name and
-    that campaign — so two campaigns' script.md stay apart.
+    library name and the folder it sat in; a file on a world's desk by its bare name and
+    that world — so two worlds' script.md stay apart.
 
-    The desk is checked first: it sits inside campaigns/, so the library branch would otherwise
+    The desk is checked first: it sits inside data/worlds/, so the library branch would otherwise
     claim it and hand back a key nothing was ever indexed under."""
     for slug in projects.list_projects():
         try:
@@ -383,8 +383,8 @@ def indexed_as(path):
                 return path.name, f"project:{slug}"
         except FileNotFoundError:
             continue
-    if CAMPAIGNS_DIR in path.parents:
-        rel = path.relative_to(CAMPAIGNS_DIR)
+    if WORLDS_DIR in path.parents:
+        rel = path.relative_to(WORLDS_DIR)
         return str(rel), str(rel.parent)
     return None
 

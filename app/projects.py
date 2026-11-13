@@ -1,19 +1,20 @@
-"""A project is a campaign, and a campaign is a folder:
+"""A project is a world, and a world is a folder (docs/plans/world-builder.md):
 
-    campaigns/<slug>/
+    data/worlds/<slug>/
+      world.json           its name and settings
       rules/*.md           what the book must not contradict — you write this
       input/*.md           anything you want read, at any quality — you write this too
         pitch.md             optional: what you want the book to be, in your words
       drafts/*.md          pages or chapters already written; empty when the book starts from scratch
       references/*.md      material to draw on, grouped for your own sake; binds nothing
-      preproduction/       intake's desk: what the material establishes, as the showrunner approved it
+      bible/               intake's desk (PRE): what the material establishes, as the showrunner approved it
         characters.md world.md story.md facts.md open-items.md
         previous/            intake's rounds, in their own sequence
-      production/          the room's desk for everything after, and the only other place it writes
-        *.md                 working copy — what the room reads back, what you edit; production starts
-                             from a copy of intake's five files (seed_production) and rewrites its own
+      comic/               the writers' room desk (PROD) for everything after, and the only other place it writes
+        *.md                 working copy — what the room reads back, what you edit; the comic
+                             starts from a copy of intake's five files (seed_production) and rewrites its own
         pages/               page-prompts and the lettering layer, per page
-        images/              every image ever generated for the campaign
+        images/              every image ever generated for the book
         locks.json           pages the showrunner keeps, so the room leaves them alone (review.py)
         rules.json           standing rules, written into rules/showrunner-rules.md and taste-writers.md (rules.py)
         round-settings.json  where the book is, and how it is made (review.py)
@@ -26,14 +27,19 @@
           references/<slug>-r01-ai-ref-<name>.md
         previous/<slug>-r02-human/       a review: what you kept, your edits, notes and diffs
         previous/<slug>-r05-final/       the approved book
+      _morgue/             this world's clippings, for people: no agent reads it
+
+The two desks keep their ids, "preproduction" (PRE) and "production" (PROD), in the API; on
+disk they are bible/ and comic/ (DESK_DIRS). A world laid out the old way is moved by
+scripts/to_worlds.py, never by the app.
 
 Round ids are r<NN>-ai, r<NN>-human or r<NN>-final, numbered in one sequence.
-Every file name carries the campaign and round, so a file means the same thing
+Every file name carries the world and round, so a file means the same thing
 wherever it ends up.
 
-The campaign's rules/, input/, drafts/ and references/ are the room's library. Only intake reads it
+The world's rules/, input/, drafts/ and references/ are the room's library. Only intake reads it
 (app/intake.py): it writes what the material establishes into characters.md, world.md, story.md and
-facts.md, and that is how the material reaches everyone else. A campaign can pick which files it uses
+facts.md, and that is how the material reaches everyone else. A world can pick which files it uses
 ("references" in round-settings.json; default: all). Each file either binds the book or does
 not — see reference_kind. Neither desk is ever among them: the room does not read its own work
 back as material (see never_read).
@@ -48,12 +54,16 @@ import shutil
 import threading
 from datetime import datetime
 
-from .config import CAMPAIGNS_DIR
+from .config import EXAMPLE_WORLD, WORLDS_DIR
 from .usage import add_to, empty_totals
 
-PRE, PROD = "preproduction", "production"     # the two desks
+PRE, PROD = "preproduction", "production"     # the two desks, by their ids in the API
 DESKS = (PRE, PROD)
-OLD_DESK = "output"                            # what production/ was called; renamed on startup (migrate)
+DESK_DIRS = {PRE: "bible", PROD: "comic"}      # ... and their folders in a world
+WORLD_FILE = "world.json"
+# folders a world's agents never read as material: the desks, other tools' output, and what the
+# old layout called them (scripts/to_worlds.py moves those)
+OUTPUT_DIRS = {*DESK_DIRS.values(), "minecraft", "video", *DESKS, "output"}
 INTAKE_FILES = ("characters.md", "world.md", "story.md", "facts.md", "open-items.md")
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]*\.md$")
@@ -70,21 +80,23 @@ def now():
 
 
 def campaign_dir(slug):
-    path = CAMPAIGNS_DIR / slug
+    """The world's folder. (Still called campaign_dir: the code's word for a world until the
+    modules are split, plan step 3.)"""
+    path = WORLDS_DIR / slug
     if slug != slugify(slug) or slug.startswith("_") or not path.is_dir():
         raise FileNotFoundError(slug)
     return path
 
 
 def project_dir(slug, desk=PROD):
-    """A desk: campaigns/<slug>/production/ (the default) or campaigns/<slug>/preproduction/.
+    """A desk: data/worlds/<slug>/comic/ (PROD, the default) or data/worlds/<slug>/bible/ (PRE).
 
-    A campaign is a project, so there is no projects/ any more. The room writes here and
+    The room writes here and
     nothing here is ever read back as reference material — see library(), which skips it —
     because a round that read its own last script would drift into its own echo."""
     if desk not in DESKS:
         raise ValueError(f"desk must be one of {DESKS}, got {desk!r}")
-    path = campaign_dir(slug) / desk
+    path = campaign_dir(slug) / DESK_DIRS[desk]
     path.mkdir(exist_ok=True)
     return path
 
@@ -123,52 +135,49 @@ def seed_production(slug):
     return copied
 
 
-def migrate(slug):
-    """A campaign laid out the old way - one output/ desk - becomes two desks.
-
-    output/ is renamed production/ with everything in it, rounds included. preproduction/ is
-    seeded from the newest intake round's files, so intake's reading is back as it was before
-    production rewrote it; with no intake round on record it starts empty."""
-    root = campaign_dir(slug)
-    old, prod, pre = root / OLD_DESK, root / PROD, root / PRE
-    if old.is_dir() and not prod.exists():
-        old.rename(prod)
-    if pre.exists() or not prod.is_dir():
-        return False
-    pre.mkdir()
-    for meta in list_versions(slug, PROD):
-        if "intake" not in meta:
-            continue
-        for name in INTAKE_FILES:
-            p = prod / "previous" / f"{slug}-{meta['id']}" / (prefix(slug, meta["id"]) + name)
-            if p.exists():
-                shutil.copyfile(p, pre / name)
-        break
-    return True
-
-
 def list_projects():
-    """Every campaign: a folder under campaigns/ whose name does not start with an underscore."""
-    CAMPAIGNS_DIR.mkdir(exist_ok=True)
-    return sorted(p.name for p in CAMPAIGNS_DIR.iterdir()
+    """Every world: a folder under data/worlds/ whose name does not start with an underscore."""
+    WORLDS_DIR.mkdir(parents=True, exist_ok=True)
+    return sorted(p.name for p in WORLDS_DIR.iterdir()
                   if p.is_dir() and not p.name.startswith("_"))
 
 
+def seed_example():
+    """An instance with no world starts with examples/worlds/example/, copied. Returns its slug
+    when it copied it."""
+    WORLDS_DIR.mkdir(parents=True, exist_ok=True)
+    if list_projects() or not EXAMPLE_WORLD.is_dir():
+        return None
+    shutil.copytree(EXAMPLE_WORLD, WORLDS_DIR / EXAMPLE_WORLD.name)
+    return EXAMPLE_WORLD.name
+
+
+def world(slug):
+    """world.json: the world's name, and settings that one world needs and another doesn't."""
+    path = campaign_dir(slug) / WORLD_FILE
+    try:
+        data = json.loads(path.read_text()) if path.exists() else {}
+    except ValueError:
+        data = {}
+    return {"name": slug, **data}
+
+
 def pitch(slug):
-    """The showrunner's pitch, if the campaign has one. It lives in input/ and reaches the room
+    """The showrunner's pitch, if the world has one. It lives in input/ and reaches the room
     as material, through the Script Coordinator; the code only takes the book's title from it."""
     path = campaign_dir(slug) / INPUT / PITCH
     return path.read_text() if path.exists() else ""
 
 
 def create_project(title, pitch, pages=None, draft=None):
-    """A new campaign: rules/ binds the book, input/ is anything to read, drafts/ is what is
-    already written, preproduction/ and production/ are the desks."""
+    """A new world: rules/ binds the book, input/ is anything to read, drafts/ is what is
+    already written, bible/ and comic/ are the desks."""
     slug = slugify(title)
-    path = CAMPAIGNS_DIR / slug
+    path = WORLDS_DIR / slug
     path.mkdir(parents=True, exist_ok=False)
-    for sub in (RULES, INPUT, DRAFTS, REFERENCES, PRE, PROD):
+    for sub in (RULES, INPUT, DRAFTS, REFERENCES, *DESK_DIRS.values()):
         (path / sub).mkdir()
+    (path / WORLD_FILE).write_text(json.dumps({"name": title.strip() or slug}, indent=2) + "\n")
     if pitch.strip():       # optional, and yours: it is material like anything else in input/
         (path / INPUT / PITCH).write_text(f"# {title}\n\n{pitch.strip()}\n")
     if draft and draft.strip():
@@ -177,7 +186,7 @@ def create_project(title, pitch, pages=None, draft=None):
             "Treat this as the showrunner's direction, not as finished pages: keep its intent, "
             f"improve everything else.\n\n{draft.strip()}\n")
     if pages:
-        (path / PROD / "round-settings.json").write_text(json.dumps({"pages": int(pages)}, indent=2))
+        (path / DESK_DIRS[PROD] / "round-settings.json").write_text(json.dumps({"pages": int(pages)}, indent=2))
     return slug
 
 
@@ -261,7 +270,7 @@ def read_round_file(slug, version, name, desk=PROD):
 # ---- references ------------------------------------------------------------
 
 def reference_files(slug, version=None):
-    """{name: Path} for the campaign's material: the files the round carries, or a round's copy."""
+    """{name: Path} for the world's material: the files the round carries, or a round's copy."""
     found = {}
     if version is not None:
         pre = prefix(slug, version) + "ref-"
@@ -278,10 +287,10 @@ MATERIAL_SUFFIXES = (".md", ".txt")
 
 
 def _material(slug=None):
-    """(name, path) for every file a campaign holds as material — or every campaign's, for search.
+    """(name, path) for every file a world holds as material — or every world's, for search.
 
-    A file is named by its path under campaigns/, so my-world/rules/chapter-04 and
-    my-world/input/chapter-04 are two different files and read as what they are. A campaign
+    A file is named by its path under data/worlds/, so my-world/rules/chapter-04 and
+    my-world/input/chapter-04 are two different files and read as what they are. A world
     reads its own folder and nothing from another: one world is not told about
     another because it exists.
 
@@ -292,7 +301,7 @@ def _material(slug=None):
     for root in roots:
         found = sorted(p for p in root.rglob("*") if p.suffix.lower() in MATERIAL_SUFFIXES)
         for p in found:
-            rel = p.relative_to(CAMPAIGNS_DIR)
+            rel = p.relative_to(WORLDS_DIR)
             if p.is_file() and not p.name.startswith(".") and not never_read(rel):
                 yield str(rel), p
 
@@ -308,35 +317,35 @@ def never_read(rel):
     """True for a path the agents must not see as reference material, whatever asks for it.
 
     Two things are skipped. A folder whose name starts with an underscore is for people:
-    campaigns/_morgue/ holds clippings kept so a person can find them again. Nothing needs a list in the code, and a new one
-    announces itself.
+    a world's _morgue/ holds clippings kept so a person can find them again. Nothing needs a
+    list in the code, and a new one announces itself.
 
     And the desks — the room's own work. A round that read back its own last script would be
     working from its own echo instead of from the rules and your input, and the drift compounds
     every round. The desk reaches an agent as the project's own files, under their own names,
     which is a different thing from reference material.
 
-    (Only paths under campaigns/ come through here — an agent's own agents/_shared/ is
+    (Only paths under data/worlds/ come through here — an agent's own agents/_shared/ is
     loaded by name in agents.py.)"""
-    return any(part.startswith("_") or part in DESKS or part == OLD_DESK for part in rel.parts)
+    return any(part.startswith("_") or part in OUTPUT_DIRS for part in rel.parts)
 
 
 def reference_kind(path):
     """What a folder says about a file: whether it binds the book, and whether it is a draft.
 
-    rules   a campaign's rules/: the book must not contradict it
-    drafts  a campaign's drafts/: pages or chapters already written. The best evidence of the
+    rules   a world's rules/: the book must not contradict it
+    drafts  a world's drafts/: pages or chapters already written. The best evidence of the
             story, the people and their voices, and still an idea draft: it binds nothing
-    input   anywhere else in a campaign — input/, references/, a file at its root: read it,
+    input   anywhere else in a world — input/, references/, a file at its root: read it,
             take what serves the page, it binds nothing
 
-    Only rules/ binds, so a folder you invent inside a campaign is non-binding by default and
+    Only rules/ binds, so a folder you invent inside a world is non-binding by default and
     you can group your material however you like without risking turning it into canon.
 
     Nothing here says a document is worldbuilding or reporting. A document says what it is in
     its own words — its title, its frontmatter, its first paragraph — and the agent reading it
     works that out. drafts/ is the one exception, because a book that starts from written
-    chapters and a book that starts from notes are the two ways a campaign begins, and the
+    chapters and a book that starts from notes are the two ways a world begins, and the
     Script Coordinator reads a draft for what happens in it, not for facts."""
     if RULES in path.parts:
         return RULES
@@ -346,9 +355,9 @@ def reference_kind(path):
 
 
 def library(slug=None):
-    """One campaign's material, or every campaign's (for search)."""
+    """One world's material, or every world's (for search)."""
     return [{"name": name, "size": p.stat().st_size, "kind": reference_kind(p),
-             "group": str(p.relative_to(CAMPAIGNS_DIR).parent)} for name, p in _material(slug)]
+             "group": str(p.relative_to(WORLDS_DIR).parent)} for name, p in _material(slug)]
 
 
 def library_selection(slug):
@@ -374,7 +383,7 @@ def read_reference(slug, name, version=None):
     read from the library — which is what makes "anything left off the picker is one
     read_artifact away" true, for the Script Coordinator and for the screen.
 
-    Another campaign's material is a different matter: it is not this book's to read."""
+    Another world's material is a different matter: it is not this book's to read."""
     found = reference_files(slug, version).get(name)
     if found is None and version is None:
         found = dict(_material(slug)).get(name)
@@ -460,7 +469,7 @@ def export_output(slug, page_prompts, book_prompts, round_id, letters=None):
         (pages / f"p{n:02d}-prompt.md").write_text(text)
     for n, svg in (letters or {}).items():
         (pages / f"p{n:02d}-letters.svg").write_text(svg)
-    return f"campaigns/{slug}/{PROD}"
+    return f"worlds/{slug}/{DESK_DIRS[PROD]}"
 
 
 def list_versions(slug, desk=PROD):
@@ -534,7 +543,7 @@ class Round:
         if refs:
             (self.dir / "references").mkdir()
         for name, p in refs.items():  # freeze the source material this round used
-            flat = name.replace("/", "--")     # campaigns/<campaign>/<kind>/x.md -> one flat file
+            flat = name.replace("/", "--")     # <world>/<kind>/x.md -> one flat file
             shutil.copyfile(p, self.dir / "references" / f"{self.prefix}ref-{flat}")
         self._lock = threading.Lock()
         self._calls = 0

@@ -1,9 +1,9 @@
-"""Timing for a campaign's production rounds: one row per model call, from the rounds' call logs.
+"""Timing for a world's comic rounds: one row per model call, from the rounds' call logs.
 
     python scripts/timing.py <world>            # every round on the production desk
     python scripts/timing.py <world> r50 r53    # a range of rounds
 
-Each round folder under production/previous/ keeps <round>-calls.jsonl: the model, the role (from
+Each round folder under comic/previous/ keeps <round>-calls.jsonl: the model, the role (from
 the call's log file name), tokens, duration and cost. The summary is per round and per role, and
 the totals are what an experiment is compared on."""
 import json
@@ -12,11 +12,12 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from app.config import WORLDS_DIR  # noqa: E402
 
 
 def rounds(slug, first=None, last=None):
-    folder = ROOT / "campaigns" / slug / "production" / "previous"
+    folder = WORLDS_DIR / slug / "comic" / "previous"
     out = []
     for p in sorted(folder.glob(f"{slug}-r*-ai"), key=lambda p: int(re.search(r"-r(\d+)-", p.name).group(1))):
         n = int(re.search(r"-r(\d+)-", p.name).group(1))
@@ -29,7 +30,7 @@ def rounds(slug, first=None, last=None):
 
 
 def phase_of(slug, n):
-    log = (ROOT / "campaigns" / slug / "production" / "room-log.md").read_text()
+    log = (WORLDS_DIR / slug / "comic" / "room-log.md").read_text()
     m = re.search(rf"^## (.+?) — r{n:02d}-ai", log, re.M)
     return m.group(1) if m else "?"
 

@@ -88,13 +88,13 @@ def build():
     @room.tool(description=described("list_artifacts"))
     def list_artifacts(project: str) -> str:
         names = [a["name"] for a in projects.list_artifacts(project)]
-        names += [f"campaigns/{n}" for n in projects.reference_files(project)]
+        names += [f"worlds/{n}" for n in projects.reference_files(project)]
         return json.dumps(names)
 
     @room.tool(description=described("read_artifact"))
     def read_artifact(project: str, name: str) -> str:
-        if name.startswith("campaigns/"):
-            content = projects.read_reference(project, name[len("campaigns/"):])
+        if name.startswith("worlds/"):
+            content = projects.read_reference(project, name[len("worlds/"):])
         else:
             content = projects.read_artifact(project, name)
         return content if content is not None else f"No file named {name!r} in {project}."

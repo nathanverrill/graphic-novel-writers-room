@@ -249,6 +249,19 @@ Deploy files stay in `~/writers-room-deploy`.
    admins should open AI Config once Keycloak roles exist (step 5).
 2. **Move to `worlds/` (1, 3, 12).** Write a script that maps each campaign to its new folder and
    run it on a copy first. Bob's words are copied, never edited.
+   **Done 2026-11-12** on branch `world-builder`. The work is in `data/` (worlds, logs, state,
+   debug), out of git; an empty instance starts with `examples/worlds/example/`. Inside a world,
+   `preproduction/` is `bible/` and `production/` is `comic/` (the API keeps the desk ids).
+   `scripts/to_worlds.py` copies a campaign into a world and checks every file by SHA-256. It ran
+   on a copy first, then for avalanche, avalanche-2, avengers and lebowski. The ten `prosperity-*`
+   folders, `_morgue`, `deliverables/` and `temp/` are archived as `.tgz` in
+   `~/writers-room-deploy/backup/archives/2026-11-12-1950-campaigns/` (checksums in
+   `SHA256SUMS`; `prosperity-book` unpacked and compared identical) and removed from git.
+   Left for step 3, with the `bible` module: one file per character (`characters/<name>.md`),
+   locks moved from `style/locks/<name>-<model>/` to `characters/<name>_lock.png`, `places/`,
+   and a `usage.jsonl` per world. The VM still runs `campaigns/`. When it moves: back up, run
+   `to_worlds.py --from campaigns --to data/worlds prosperity-book --data-from .`, and add the
+   `stakeholders` setting to the world's `comic/round-settings.json`.
 3. **Agents (5) and splitting the big files (7).**
 4. **The new nav (6)**, with `/status` as the one source for cost and status.
 5. **Worker, three compose projects, Keycloak (8, 9, 13).**

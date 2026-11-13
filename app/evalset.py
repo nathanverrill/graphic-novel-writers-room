@@ -11,9 +11,9 @@ Three sources, none of them asked for:
 Each case keeps what the check needs to run again: the drawing, the script it was checked
 against, the lettering mode, and its reference images (stored once each, by content).
 
-    campaigns/<slug>/_evals/art/cases.json   {"cases": {id: {...}}}
-    campaigns/<slug>/_evals/art/<id>.png
-    campaigns/<slug>/_evals/art/refs/<sha1>.png
+    data/worlds/<slug>/_evals/art/cases.json   {"cases": {id: {...}}}
+    data/worlds/<slug>/_evals/art/<id>.png
+    data/worlds/<slug>/_evals/art/refs/<sha1>.png
 
 The underscore keeps the folder out of every agent's reading (projects.never_read).
 """

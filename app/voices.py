@@ -13,9 +13,9 @@ The tuning shapes the chat at once, and it is kept per character in the campaign
 folder. It is a proposal, not canon: the next Update canon (intake's revision, app/intake.py)
 carries it into that character's Voice in characters.md, which is what the writers copy.
 
-    campaigns/<slug>/voices/<character>.json   the tuning, as the page edits it
-    campaigns/<slug>/voices/<character>.md     the same, as intake reads it
-    campaigns/<slug>/voices/chats/<id>.json    every conversation, kept
+    data/worlds/<slug>/voices/<character>.json   the tuning, as the page edits it
+    data/worlds/<slug>/voices/<character>.md     the same, as intake reads it
+    data/worlds/<slug>/voices/chats/<id>.json    every conversation, kept
 
 The character talks on the model of the writer who writes the script (the picked writer, or
 Writer A), so the voice being tuned is the voice that will write the book.

@@ -1,9 +1,9 @@
 """Key pages: finished pages the showrunner locks - their look for the whole book, their words
 and panels for themselves.
 
-    campaigns/<slug>/keypages/ch01-p01.md    the page: purpose, description, dialogue, layout, notes
-    campaigns/<slug>/keypages/ch01-p01.jpg   the page as drawn and lettered (.png and .webp also do)
-    campaigns/<slug>/keypages/notes.md       what they do NOT lock: where a page is off-model, the canon wins
+    data/worlds/<slug>/keypages/ch01-p01.md    the page: purpose, description, dialogue, layout, notes
+    data/worlds/<slug>/keypages/ch01-p01.jpg   the page as drawn and lettered (.png and .webp also do)
+    data/worlds/<slug>/keypages/notes.md       what they do NOT lock: where a page is off-model, the canon wins
 
 A key page is chapter N's page K. Its place in the book comes from the chapter map
 (magic.chapter_pages); chapter 1's pages are book pages 1, 2, 3 ... whatever the map says.

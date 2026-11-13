@@ -23,7 +23,7 @@ from . import agents as agents_mod
 from .agents import gather_context, random_entry
 from .usage import CallLogger
 
-REF_PREFIX = "campaigns/"  # the showrunner's material: intake's to read (app/intake.py), nobody else's
+REF_PREFIX = "worlds/"  # the showrunner's material: intake's to read (app/intake.py), nobody else's
 
 
 IMPLEMENTED = ("list_artifacts", "read_artifact", "search", "provoke", "write_artifact", "generate_image", "finish")

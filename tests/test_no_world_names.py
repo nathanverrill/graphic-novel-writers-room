@@ -1,8 +1,10 @@
 """The app names no world: no campaign's name appears in the code, the agents or the scripts.
 
 What one world needs that another doesn't goes in that world's settings (docs/plans/world-builder.md,
-rule 1). The names come from the folders under campaigns/, so a new world is covered the day it is
-made. Run: PYTHONPATH=. python3 tests/test_no_world_names.py
+rule 1). The names come from the worlds in this checkout's data/worlds/, so a new
+world is covered the day it is made. CI has no worlds, so this check runs where the worlds are.
+The example world is not a name: "example" is an ordinary word.
+Run: PYTHONPATH=. python3 tests/test_no_world_names.py
 """
 import pathlib
 import re
@@ -14,8 +16,9 @@ SKIP = {"__pycache__", "data", "fonts", "characters", "backup"}
 
 
 def world_names():
-    camp = ROOT / "campaigns"
-    names = {p.name for p in camp.iterdir() if p.is_dir() and not p.name.startswith("_")} if camp.exists() else set()
+    worlds = ROOT / "data" / "worlds"      # not WORLDS_DIR: other tests point that at an empty temp folder
+    names = {p.name for p in worlds.iterdir() if p.is_dir() and not p.name.startswith("_")} if worlds.exists() else set()
+    names.discard("example")
     # a name like prosperity-book is caught by its first word too
     return sorted(names | {n.split("-")[0] for n in names if len(n.split("-")[0]) > 3})
 

@@ -11,7 +11,7 @@ create, run, pages, versions - with the room's machinery out of sight.
     versions  a named copy of the book's words and pages, to compare and to bring back
 
 It calls what the room already does - room rounds, open items, magic, render.page - and keeps
-its own state under campaigns/<slug>/studio/:
+its own state under data/worlds/<slug>/studio/:
 
     chat.json            the conversation
     run.json             the last run: budget, steps, spent, status
@@ -251,7 +251,7 @@ def save_image(slug, kind, name, data):
 
 
 def remove_file(slug, rel):
-    """Moved aside, never deleted: campaigns/<slug>/studio/removed/<time>-<name>."""
+    """Moved aside, never deleted: data/worlds/<slug>/studio/removed/<time>-<name>."""
     p = read_file(slug, rel)
     to = _dir(slug) / "removed"
     to.mkdir(exist_ok=True)
