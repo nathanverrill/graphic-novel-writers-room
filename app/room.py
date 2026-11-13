@@ -16,7 +16,12 @@ waiting for a review.
 A phase may name groups of agents that run at the same time ("parallel" in the team's phases):
 the two writers in the audition, the Plotter and the Character Designer in development.
 run_roles() runs such a group in threads and waits for all of them before the next agent
-starts; everything else about a round is unchanged."""
+starts; everything else about a round is unchanged.
+
+A round runs where long jobs run (app/jobs.py): in this process, or in the worker. Its events,
+whether it is done or paused, and the stop and pause asked for are kept in the jobs file, so
+the app follows a round the worker runs the same way (view(), active(), stop(), pause())."""
+import json
 import threading
 import time
 import uuid
@@ -24,7 +29,7 @@ from dataclasses import replace
 
 from . import agent as agent_mod, draftedit as draftedit_mod, intake as intake_mod
 from . import notes as notes_mod
-from . import lettering, phases, projects, review, usage
+from . import jobs, lettering, phases, projects, review, usage
 from .agents import load_roles
 
 MEASURED = "execution"      # the one phase whose gate the room can check for itself
@@ -42,10 +47,8 @@ class Run:
         self.plan = plan            # set for a phase's round: {"kind": phase id, "max_passes", "all", "parallel"}
         self.groups = [set(g) for g in (plan or {}).get("parallel") or []]
         self.events = []
-        self.done = False
-        self.stop_requested = False
-        self.pause_requested = False
-        self.paused = False
+        self._done = False
+        self._paused = False
         self.last_done = None       # the writer who handed off last, for the pause banner
         self.cond = threading.Condition()
         self.estimate = estimates(roles)
@@ -55,12 +58,55 @@ class Run:
             configs={r.id: r.config(slug).public() for r in (plan["all"] if plan else roles)},
             writing_round=plan and plan["kind"],
         )
+        jobs.db("INSERT INTO runs (id, slug, version, kind, created) VALUES (?, ?, ?, ?, ?)",
+                (self.id, slug, self.version.id, plan and plan["kind"], time.time()))
+
+    # done, paused, and the stop and pause asked for: in the jobs file, for the app to read and set
+    @property
+    def done(self):
+        return self._done
+
+    @done.setter
+    def done(self, value):
+        self._done = bool(value)
+        jobs.db("UPDATE runs SET done = ? WHERE id = ?", (int(self._done), self.id))
+
+    @property
+    def paused(self):
+        return self._paused
+
+    @paused.setter
+    def paused(self, value):
+        self._paused = bool(value)
+        jobs.db("UPDATE runs SET paused = ? WHERE id = ?", (int(self._paused), self.id))
+
+    @property
+    def stop_requested(self):
+        return bool(jobs.flag(("run", self.id, "stop")))
+
+    @stop_requested.setter
+    def stop_requested(self, value):
+        jobs.set_flag(("run", self.id, "stop"), bool(value))
+        with self.cond:
+            self.cond.notify_all()
+
+    @property
+    def pause_requested(self):
+        return bool(jobs.flag(("run", self.id, "pause")))
+
+    @pause_requested.setter
+    def pause_requested(self, value):
+        jobs.set_flag(("run", self.id, "pause"), bool(value))
+        with self.cond:
+            self.cond.notify_all()
 
     def emit(self, type, **data):
         with self.cond:
             event = {"i": len(self.events), "type": type, "t": time.time(), **data}
             self.events.append(event)
             self.version.log_event(event)
+            jobs.db("INSERT OR REPLACE INTO run_events VALUES (?, ?, ?)",
+                    (self.id, event["i"], json.dumps(event, default=str)))
             self.cond.notify_all()
 
     def wait(self, after, timeout=15):
@@ -83,7 +129,8 @@ class Run:
             before = {r.id: r.config(self.slug).public() for r in (self.plan["all"] if self.plan else self.roles)}
             self.emit("paused", next=next_role.id, title=next_role.title,
                       after=self.last_done and self.last_done.id, after_title=self.last_done and self.last_done.title)
-            self.cond.wait_for(lambda: not self.pause_requested or self.stop_requested)
+            while not self.cond.wait_for(lambda: not self.pause_requested or self.stop_requested, 1):
+                pass                # resume and stop may come from another process: look each second
             self.paused = False
         if self.stop_requested:
             raise agent_mod.Stopped()
@@ -231,6 +278,8 @@ class Run:
             with self.cond:
                 self.done = True
                 self.cond.notify_all()
+        jobs.set_flag(("run", self.id, "stop"), None)
+        jobs.set_flag(("run", self.id, "pause"), None)
         if status == "done" and measured:
             threading.Thread(target=auto_step, args=(self.slug, self), daemon=True).start()
 
@@ -275,10 +324,89 @@ def estimates(roles):
 
 
 def active_run(slug):
+    """The Run object at work on the book, in this process (where rounds run); else None."""
     for run in RUNS.values():
         if run.slug == slug and not run.done:
             return run
     return None
+
+
+# ---- following a round from any process (the app, while the worker runs it) ----------------------
+
+class View:
+    """What the app knows of a round: from the jobs file, wherever the round runs."""
+    def __init__(self, row):
+        self.id, self.slug, self.version, self.kind, done, paused = row
+        self.done, self.paused = bool(done), bool(paused)
+
+    def events(self, after=0):
+        return [json.loads(e) for (e,) in jobs.db(
+            "SELECT event FROM run_events WHERE run = ? AND i >= ? ORDER BY i", (self.id, after), many=True)]
+
+    def wait(self, after, timeout=15):
+        """Events past `after`, waiting up to `timeout` for some (or for the round to end)."""
+        end = time.time() + timeout
+        while True:
+            events = self.events(after)
+            fresh = view(self.id)
+            done = bool(fresh and fresh.done) or not jobs.alive(("run", self.id))
+            if events or done or time.time() >= end:
+                return events, done
+            time.sleep(0.3)
+
+
+def view(run_id):
+    row = jobs.db("SELECT id, slug, version, kind, done, paused FROM runs WHERE id = ?", (run_id,), one=True)
+    return View(row) if row else None
+
+
+def active(slug):
+    """The round at work on the book, as a View, or None. A round whose process is gone is not."""
+    for row in jobs.db("SELECT id, slug, version, kind, done, paused FROM runs WHERE slug = ? AND done = 0 "
+                       "ORDER BY created DESC", (slug,), many=True):
+        if jobs.alive(("run", row[0])):
+            return View(row)
+    return None
+
+
+def stop(run_id):
+    jobs.set_flag(("run", run_id, "stop"))
+    run = RUNS.get(run_id)
+    if run:                         # here: wake it now rather than at its next look
+        with run.cond:
+            run.cond.notify_all()
+
+
+def pause(run_id, on=True):
+    jobs.set_flag(("run", run_id, "pause"), on or None)
+    run = RUNS.get(run_id)
+    if run:
+        with run.cond:
+            run.cond.notify_all()
+
+
+def close_stale():
+    """Where rounds run, at startup: none can still be running."""
+    return jobs.db("UPDATE runs SET done = 1 WHERE done = 0")
+
+
+def _begin(run):
+    RUNS[run.id] = run
+    jobs.spawn(("run", run.id), run.work)
+    return run
+
+
+@jobs.in_worker
+def begin_round(slug, note=None, mode=None, phase_id=None, only=None):
+    """start_round, for the app: where the round runs it starts there; the app gets its ids."""
+    run = start_round(slug, note, mode, phase_id, only)
+    return {"run_id": run.id, "version": run.version.id, "kind": run.plan["kind"]}
+
+
+@jobs.in_worker
+def begin(slug, role_ids, note=None):
+    run = start(slug, role_ids, note)
+    return {"run_id": run.id, "version": run.version.id}
 
 
 def _check_configs(roles):
@@ -337,9 +465,7 @@ def start_round(slug, note=None, mode=None, phase_id=None, only=None):
     if jotted:
         notes_mod.mark_used(slug, [n["id"] for n in notes_mod._all(slug) if n["used_in"] == "pending"], run.version.id)
         run.version.write_file("showrunner-notes.md", jotted)
-    RUNS[run.id] = run
-    threading.Thread(target=run.work, daemon=True).start()
-    return run
+    return _begin(run)
 
 
 def start(slug, role_ids, note=None):
@@ -353,6 +479,4 @@ def start(slug, role_ids, note=None):
     roles = [by_id[r] for r in role_ids]
     _check_configs(roles)
     run = Run(slug, roles, note)
-    RUNS[run.id] = run
-    threading.Thread(target=run.work, daemon=True).start()
-    return run
+    return _begin(run)

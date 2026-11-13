@@ -23,9 +23,8 @@ def _shown(slug, n):
 
 
 def running(slug):
-    t = core._threads.get(slug)
-    return bool(t and t.is_alive()) or magic.state(slug)["active"] or bool(room.active_run(slug)) \
-        or bool(render._threads.get((slug, core.TAG)) and render._threads[(slug, core.TAG)].is_alive())
+    return core.book_running(slug) or magic.state(slug)["active"] or bool(room.active(slug)) \
+        or render.drawing(slug, core.TAG)
 
 
 def mode(slug):

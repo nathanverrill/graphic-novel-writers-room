@@ -66,6 +66,7 @@ def save_lock(slug, name, look=None, data=None, draw=True):
     return {"locks": locks(slug), "files": create.files(slug)}
 
 
+@jobs.in_worker
 def redraw_lock(slug, folder, note=""):
     """Sunburst draws the character from their words, art-checked. The first drawing becomes the
     lock; after that each one waits as a candidate to keep or discard."""

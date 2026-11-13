@@ -210,6 +210,8 @@ SETTINGS = [
     ("LOGS_DIR", "", "logs folder, if not data/logs", False),
     ("DEBUG_DIR", "", "debug folder, if not data/debug", False),
     ("STATE_DIR", "", "job records and the worlds' locked keys, if not data/state", False),
+    ("JOBS", "inline", "inline = long jobs run in the app; queue = the worker runs them", False),
+    ("WORKER_GRACE", "140", "seconds the worker waits for jobs at work when stopped", False),
     ("WRITERS_ROOM_SECRET", "", "locks each world's API key (or WRITERS_ROOM_SECRET_FILE)", True),
 ]
 

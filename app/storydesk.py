@@ -258,6 +258,7 @@ def structure(slug, desk=projects.PRE, framework="hero"):
             "job": job}
 
 
+@jobs.in_worker
 def check_structure(slug, desk=projects.PRE, framework="hero"):
     if framework not in FRAMEWORKS:
         raise ValueError("unknown framework")
@@ -490,6 +491,7 @@ Draw it exactly in the style of the style plate: the same line, color, light and
 No text, no labels, no names, no numbers, no frame, no other people."""
 
 
+@jobs.in_worker
 def redraw(slug, desk, name, note=""):
     """Sunburst draws a new lock for one character, checked by artcheck; kept as a candidate."""
     key = render.api_key(slug)

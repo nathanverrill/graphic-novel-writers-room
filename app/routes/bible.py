@@ -35,7 +35,7 @@ def story_desk(slug: str, desk: str | None = None, file: str = "story.md"):
     as sections (the outline, by default)."""
     phase = phases.state(slug)["phase"]
     desk = desk or projects.desk_for(phase)
-    run = room.active_run(slug)
+    run = room.active(slug)
     return {"phase": phase, "running": bool(run), **_sd(storydesk.outline, slug, desk, file)}
 
 

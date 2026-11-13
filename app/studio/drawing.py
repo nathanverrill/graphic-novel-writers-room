@@ -51,6 +51,7 @@ def _layout_block(md, n):
     return ""
 
 
+@jobs.in_worker
 def lay_out_page(slug, n):
     """Write page n's layout from its script page, in the manner of the pages around it, and add it
     to layouts.md. The words are checked against the script; a layout that changes them is not kept."""

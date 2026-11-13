@@ -109,7 +109,7 @@ class Submit(BaseModel):
 
 
 def _idle(slug):
-    if room.active_run(slug):
+    if room.active(slug):
         raise HTTPException(409, "the room is working — wait for the round to finish")
 
 
@@ -150,12 +150,12 @@ def start_round(slug: str, body: RoundRequest):
     if body.mode is not None and body.mode not in (intake.SYNTHESIS, intake.REVISION, "integration"):
         raise HTTPException(400, f"mode must be {intake.SYNTHESIS!r} or {intake.REVISION!r}")
     try:
-        run = room.start_round(slug, (body.note or "").strip() or None, body.mode, body.phase)
+        run = room.begin_round(slug, (body.note or "").strip() or None, body.mode, body.phase)
     except RuntimeError as e:
         raise HTTPException(409, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return {"run_id": run.id, "version": run.version.id, "kind": run.plan["kind"]}
+    return run
 
 
 # ---- phases: where the book is, and the gate out of each one ----------------
@@ -230,7 +230,7 @@ def open_items_feedback(slug: str, body: Feedback):
 def review_state(slug: str):
     not_found(projects.project_dir, slug)
     st = review.state(slug)
-    if room.active_run(slug):
+    if room.active(slug):
         st["open"] = False
     return st
 
@@ -253,8 +253,8 @@ def review_submit(slug: str, body: Submit):
     rid = not_found(review.submit, slug, body.action, body.comment)
     out = {"round": rid}
     if body.action == "send":
-        run = room.start_round(slug)
-        out.update(run_id=run.id, version=run.version.id)
+        run = room.begin_round(slug)
+        out.update(run_id=run["run_id"], version=run["version"])
     return out
 
 

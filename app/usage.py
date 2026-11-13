@@ -144,6 +144,14 @@ def strip_blobs(obj, version_dir):
 
 # ---- the logger ------------------------------------------------------------
 
+def _shown(path):
+    """A path as the ledger keeps it: from the repo folder when the data is inside it."""
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:              # DATA_DIR elsewhere (a mounted disk, a test's temp folder)
+        return str(path)
+
+
 def empty_totals():
     return {"calls": 0, "errors": 0, "unpriced_calls": 0, "cost_usd": 0.0, **{f: 0 for f in TOKEN_FIELDS}}
 
@@ -198,7 +206,7 @@ class CallLogger:
             "cost_usd": cost, "cost_source": source,
             "duration_ms": round(duration * 1000), "status": status,
             "error": str(error)[:300] if error else None,
-            "log": str((v.dir / "calls" / fname).relative_to(ROOT)),
+            "log": _shown(v.dir / "calls" / fname),
         }
         full = {
             "summary": summary,

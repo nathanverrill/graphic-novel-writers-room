@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
-from . import magic, mcp, objectstore, projects, search
+from . import mcp, objectstore, projects, search
 from .routes import agents as agents_routes
 from .routes import ai, bible, easy, evals, pages, runs, screens, versions, worlds
 from .routes import lettering as lettering_routes
@@ -38,16 +38,13 @@ async def lifespan(_app):
     objectstore.start()      # no-op unless S3_ENDPOINT is set
     if projects.seed_example():               # an empty instance starts with the example world
         print("worlds: none yet, so the example world was copied in", flush=True)
-    from . import bible
+    from . import bible, jobs, worker
     for slug in projects.list_projects():
         bible.refresh_quietly(slug)           # bible/characters/ and the rest, from intake's files
-        for rid in projects.close_stale_rounds(slug):
-            print(f"{slug}: round {rid} was running when the app last stopped; marked interrupted", flush=True)
-        if magic.close_stale(slug):
-            print(f"{slug}: production was running when the app last stopped; marked failed, resumable", flush=True)
-    from . import jobs, studio  # noqa: F401 - studio's job tables load on import
-    for job in jobs.close_interrupted():
-        print(f"{job}: was running when the app last stopped; marked failed", flush=True)
+    if jobs.remote():
+        print("jobs: run by the worker (JOBS=queue)", flush=True)
+    else:
+        worker.startup()                      # jobs run in this process: close what can't still run
     index_in_background()
     threading.Thread(target=search.watch, args=(0.5, lambda msg: print(f"search: {msg}")),
                      daemon=True).start()   # a file changes, its passages are reindexed

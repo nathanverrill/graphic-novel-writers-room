@@ -82,7 +82,7 @@ def get_version_events(slug: str, version: str, desk: str = projects.PROD):
 
 @router.post("/api/projects/{slug}/versions/{version}/restore")
 def restore_version(slug: str, version: str):
-    if room.active_run(slug):
+    if room.active(slug):
         raise HTTPException(409, "wait for the current run to finish")
     not_found(projects.restore_version, slug, version)
     return {"ok": True}

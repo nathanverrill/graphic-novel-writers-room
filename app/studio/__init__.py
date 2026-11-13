@@ -31,8 +31,6 @@ from .core import (  # noqa: F401
     _load,
     _lock,
     _save,
-    _stops,
-    _threads,
 )
 from .shelf import (  # noqa: F401
     _art,

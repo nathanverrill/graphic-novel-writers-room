@@ -28,8 +28,7 @@ def _mtime(p):
 
 
 def running(slug):
-    t = render._threads.get((slug, TAG))
-    return bool(t and t.is_alive())
+    return render.drawing(slug, TAG)
 
 
 def _previous(slug):

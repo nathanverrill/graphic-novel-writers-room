@@ -37,7 +37,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import aiconfig, artcheck, evalset, keypages, lettering, projects, prompts, thumbnails, usage
+from . import aiconfig, artcheck, evalset, jobs, keypages, lettering, projects, prompts, thumbnails, usage
 
 MODELS = {"sunburst": "the world's art model"}   # drawing tags: the folder a model's pages go in. The model itself is the world's (art_model)
 MAX_REFS = 6            # the plate, then the page's key art, then up to four locks
@@ -46,7 +46,6 @@ TIMEOUT = 300
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 _lock = threading.Lock()
-_threads = {}
 
 
 def folder(slug, tag=None, kind=None):
@@ -356,6 +355,12 @@ def book(slug):
     return sorted(specs, key=lambda s: s["page"])
 
 
+def drawing(slug, tag):
+    """Whether the book is being drawn with this model, in any process."""
+    return jobs.alive(("render", slug, tag))
+
+
+@jobs.in_worker
 def start(slug, tags=None, pages=None, redo=False):
     """Draw the book with each model, in the background. Pages already drawn are kept unless redo."""
     key = aiconfig.require(slug)
@@ -370,9 +375,8 @@ def start(slug, tags=None, pages=None, redo=False):
     for tag in tags or list(MODELS):
         if tag not in MODELS:
             raise ValueError(f"no model {tag!r}: {', '.join(MODELS)}")
-        with _lock:
-            if _threads.get((slug, tag)) and _threads[(slug, tag)].is_alive():
-                continue
+        if drawing(slug, tag):
+            continue
         todo = [s for s in specs if redo or not (folder(slug, tag, "art") / f"p{s['page']:02d}.png").exists()]
         _update(slug, tag, state="running", total=len(todo), started=time.time(), finished=None)
 
@@ -381,10 +385,7 @@ def start(slug, tags=None, pages=None, redo=False):
                 list(pool.map(lambda s: page(slug, tag, s, ctx, key), todo))
             _update(slug, tag, state="done", finished=time.time())
 
-        t = threading.Thread(target=run, daemon=True)
-        with _lock:
-            _threads[(slug, tag)] = t
-        t.start()
+        jobs.spawn(("render", slug, tag), run)
         started.append(tag)
     return {"started": started, "pages": [s["page"] for s in specs], **status(slug)}
 

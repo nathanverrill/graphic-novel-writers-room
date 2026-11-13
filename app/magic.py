@@ -32,7 +32,7 @@ import re
 import threading
 import time
 
-from . import phases, projects, review, room
+from . import jobs, phases, projects, review, room
 from .agents import load_roles
 
 STEPS = ("development", "drafts", "audition", "page1", "writing", "coldread", "analysis", "layouts", "execution", "final")
@@ -78,7 +78,6 @@ def max_execution_rounds(slug):
     """Rounds of pages before the book is taken as it is (the execution_rounds setting)."""
     return max(1, int(review.settings(slug).get("execution_rounds") or 2))
 
-_threads = {}
 _lock = threading.Lock()
 
 
@@ -90,7 +89,7 @@ def state(slug):
             "step": st.get("step"), "until": st.get("until"),
             "choices": st.get("choices", []), "log": st.get("log", []),
             "error": st.get("error"), "started": st.get("started"), "finished": st.get("finished"),
-            "active": bool(_threads.get(slug) and _threads[slug].is_alive())}
+            "active": jobs.alive(("magic", slug))}
 
 
 def _set(slug, **changes):
@@ -134,13 +133,14 @@ def close_stale(slug):
 
 # ---- the chain ------------------------------------------------------------------------
 
+@jobs.in_worker
 def start(slug, step="development", note=None, until="final"):
     """Run the chain from `step` to `until` (a stop: page1 or final) in a thread."""
     if step not in STEPS or until not in STOPS:
         raise ValueError(f"step must be one of {', '.join(STEPS)} and until one of {', '.join(STOPS)}")
     if STEPS.index(until) < STEPS.index(step):
         raise ValueError(f"{until} comes before {step}")
-    if room.active_run(slug) or state(slug)["active"]:
+    if room.active(slug) or state(slug)["active"]:
         raise RuntimeError("the room is already working on this project")
     if not (projects.read_artifact(slug, "story.md", desk=projects.PRE) or "").strip():
         raise ValueError("there is no story.md yet - run pre-production first")
@@ -152,19 +152,15 @@ def start(slug, step="development", note=None, until="final"):
         _set(slug, written_for_page1=False)     # a chain that reaches page 1 again writes again
     _log(slug, f"Production starts at {TITLES[step]}, running to {TITLES[until].lower()}."
                + (f" With your note: {note[:120]}" if note else ""))
-    t = threading.Thread(target=_run, args=(slug, step, until, note), daemon=True)
-    _threads[slug] = t
-    t.start()
+    jobs.spawn(("magic", slug), _run, slug, step, until, note)
     return state(slug)
 
 
 def stop(slug):
     _set(slug, stop=True)
-    run = room.active_run(slug)
+    run = room.active(slug)
     if run:
-        run.stop_requested = True
-        with run.cond:
-            run.cond.notify_all()
+        room.stop(run.id)
     return state(slug)
 
 

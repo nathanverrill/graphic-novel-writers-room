@@ -2,7 +2,7 @@
 import concurrent.futures
 import threading
 import time
-from .. import llm, magic, openitems, phases, projects, render, review, riff, room, usage
+from .. import jobs, llm, magic, openitems, phases, projects, render, review, riff, room, usage
 from ..agents import load_roles
 from . import core, create, shelf
 
@@ -18,7 +18,7 @@ TITLES = dict(STEPS)
 
 def run_state(slug):
     st = core._load(slug, "run.json", {"status": "idle"})
-    if st.get("status") == "running" and not (core._threads.get(slug) and core._threads[slug].is_alive()):
+    if st.get("status") == "running" and not core.book_running(slug):
         st.update(status="stopped", error="The app restarted during the run. Run again to go on.")
         core._save(slug, "run.json", st)
     st["spent"] = round(_spent_since(slug, st.get("started_iso")), 2) if st.get("started_iso") else 0
@@ -88,6 +88,7 @@ def where(slug):
     return order[order.index(step):]
 
 
+@jobs.in_worker
 def start_run(slug, budget, fresh=False):
     if budget is None or budget <= 0:
         raise ValueError("set a budget above $0")
@@ -97,28 +98,24 @@ def start_run(slug, budget, fresh=False):
     steps = where(slug)
     if fresh and "intake" not in steps:
         steps = ["development", "audition", "preview", "writing", "coldread", "analysis", "execution", "drawing"]
-    core._stops.discard(slug)
+    core.ask_stop(slug, False)
     core._save(slug, "run.json", {"status": "running", "budget": float(budget), "started": time.time(),
                              "started_iso": time.strftime("%Y-%m-%dT%H:%M:%S"), "finished": None,
                              "error": None, "step": steps[0], "steps": _estimates(slug, steps),
                              "preview": None, "log": []})
-    t = threading.Thread(target=_run, args=(slug, steps), daemon=True)
-    core._threads[slug] = t
-    t.start()
+    jobs.spawn(("book", slug), _run, slug, steps)
     threading.Thread(target=_watch, args=(slug,), daemon=True).start()
     return run_state(slug)
 
 
 def stop_run(slug, why="Stopped. Everything finished so far is kept."):
-    core._stops.add(slug)
+    core.ask_stop(slug)
     _set(slug, stopping=why)
     if magic.state(slug)["active"]:
         magic.stop(slug)
-    run = room.active_run(slug)
+    run = room.active(slug)
     if run:
-        run.stop_requested = True
-        with run.cond:
-            run.cond.notify_all()
+        room.stop(run.id)
     return run_state(slug)
 
 
@@ -134,16 +131,16 @@ class Stopped(Exception):
 
 
 def _check(slug):
-    if slug in core._stops:
+    if core.stopping(slug):
         raise Stopped()
 
 
 def _watch(slug):
     """The budget: stop before the next piece of work would go over it."""
-    while core._threads.get(slug) and core._threads[slug].is_alive():
+    while core.book_running(slug):
         st = run_state(slug)
         margin = core.COST_PAGE * core.DRAW_WORKERS if st.get("step") == "drawing" else 1.0
-        if st["spent"] + margin >= st["budget"] and slug not in core._stops:
+        if st["spent"] + margin >= st["budget"] and not core.stopping(slug):
             stop_run(slug, f"Stopped at ${st['spent']:.2f} of the ${st['budget']:.2f} budget. Everything finished so far is kept.")
         time.sleep(5)
 
@@ -174,7 +171,7 @@ def _wait_round(slug, run):
     with run.cond:
         run.cond.wait_for(lambda: run.done)
     status = run.version.meta.get("status")
-    if status == "stopped" or slug in core._stops:
+    if status == "stopped" or core.stopping(slug):
         raise Stopped()
     if status not in ("done", "awaiting_showrunner_decisions", "ready_for_review"):
         raise RuntimeError(f"intake round {run.version.id} ended with status {status!r}")
@@ -217,7 +214,7 @@ def _intake(slug, steps):
 
 def _wait_magic(slug, *ok):
     while magic.state(slug)["active"]:
-        if slug in core._stops:
+        if core.stopping(slug):
             magic.stop(slug)
         time.sleep(3)
         st = magic.state(slug)
@@ -226,7 +223,7 @@ def _wait_magic(slug, *ok):
             if sid == cur:
                 _mark_through(slug, sid)
     st = magic.state(slug)
-    if st["status"] == "stopped" or slug in core._stops:
+    if st["status"] == "stopped" or core.stopping(slug):
         raise Stopped()
     if st["status"] not in ok:
         raise RuntimeError(st.get("error") or f"production ended as {st['status']}")
@@ -306,13 +303,11 @@ def _draw_pages(slug, pages, redo=False):
     ctx = {**prompts.context(slug), "slug": slug, "lettering": "layer"}
     todo = [specs[n] for n in sorted(pages) if n in specs]
     render._update(slug, core.TAG, state="running", total=len(todo), started=time.time(), finished=None)
-    render._threads[(slug, core.TAG)] = threading.current_thread()
-
     from .. import proof
     closed = proof.closed(slug)
 
     def one(spec):
-        if slug in core._stops or spec["page"] in closed:      # a drawn page is redrawn only while it is being edited
+        if core.stopping(slug) or spec["page"] in closed:      # a drawn page is redrawn only while it is being edited
             return
         render.page(slug, core.TAG, spec, ctx, key)
         try:
@@ -320,11 +315,11 @@ def _draw_pages(slug, pages, redo=False):
         except Exception:       # noqa: BLE001 - an unlettered page still shows its art
             pass
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=core.DRAW_WORKERS) as pool:
+        with jobs.holding(("render", slug, core.TAG)), \
+                concurrent.futures.ThreadPoolExecutor(max_workers=core.DRAW_WORKERS) as pool:
             list(pool.map(one, todo))
     finally:
         render._update(slug, core.TAG, state="done", finished=time.time())
-        render._threads.pop((slug, core.TAG), None)
     _check(slug)
 
 

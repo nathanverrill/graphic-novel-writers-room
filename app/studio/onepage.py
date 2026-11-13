@@ -351,6 +351,7 @@ def _letter_with_model(slug, n, note, key):
             base.unlink(missing_ok=True)
 
 
+@jobs.in_worker
 def reletter(slug, n, note, kept=False):
     """Letter page n again with Sunburst after its words changed, in the background."""
     from .. import easy
@@ -395,6 +396,7 @@ _BUSY = ("429", "rate limit", "rate_limit", "in_flight_budget", "in-flight")   #
 _BROKE = ("openrouter_credits", "insufficient credits")                        # stop the run
 
 
+@jobs.in_worker
 def final_letter(slug, pages):
     """The last step: Sunburst letters approved (locked) pages, FINAL_WORKERS at a time, from their
     approved layouts. Pages that aren't locked are refused. A page turned away by the provider for
@@ -482,6 +484,7 @@ def fix_from_layout(slug, n, note="", letter_note=""):
     return page_state(slug, n)
 
 
+@jobs.in_worker
 def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
     """Redraw page n's art from its own drawing with one change, art-checked; the drawing before is
     kept. The proof's overlay is put back over the new art; Sunburst letters it only with letter=True."""

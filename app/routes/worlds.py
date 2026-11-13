@@ -56,12 +56,12 @@ def _desk(desk):
 def get_project(slug: str, desk: str = projects.PROD):
     """The project as one desk sees it: `desk=preproduction` for intake's files and rounds."""
     artifacts = not_found(projects.list_artifacts, slug, desk=_desk(desk))
-    run = room.active_run(slug)
+    run = room.active(slug)
     return {"slug": slug, "desk": desk, "artifacts": artifacts, "images": projects.list_images(slug),
             "references": projects.list_references(slug),
             "versions": projects.list_versions(slug, desk),
             "active_run": run.id if run else None,
-            "active_version": run.version.id if run else None,
+            "active_version": run.version if run else None,
             "settings": review.settings(slug),
             "magic": magic.state(slug),
             **phases.state(slug),
