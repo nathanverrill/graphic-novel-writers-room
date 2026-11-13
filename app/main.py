@@ -110,7 +110,7 @@ def showrunner():
     """The simplest desk: jot notes, run the whole book again, see the lettered pages.
 
     For a showrunner who never takes a gate - magic takes them all (?p= picks the
-    campaign; prosperity is the default)."""
+    campaign; without it, the first one)."""
     return FileResponse(STATIC / "showrunner.html")
 
 

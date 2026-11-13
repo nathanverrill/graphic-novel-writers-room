@@ -233,6 +233,9 @@ Deploy files stay in `~/writers-room-deploy`.
 - **The real Prosperity is on the VM.** The local `prosperity-*` copies are not the source. The
   VM's `campaigns/prosperity-book` moves to `worlds/prosperity/` when the VM is migrated, after a
   backup on the VM and only on the user's go.
+- **When Prosperity moves over,** its settings need `"stakeholders": ["Young Americans Center",
+  "Bill Reynolds"]`, or the analysis step is skipped. The names must match the `##` headings in its
+  `rules/stakeholders.md`. (Done in step 1: the partner check is now a per-world setting.)
 - **Archive** (agreed 2026-11-12) means a dated `.tgz` kept outside the app (for example in
   `~/writers-room-deploy/backup/`), not shown in the app. The archive is checked to open before
   anything is deleted from the repo.

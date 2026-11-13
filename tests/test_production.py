@@ -113,16 +113,23 @@ rules_dir.mkdir(exist_ok=True)
 from app import readers
 assert readers.briefing(slug, "stakeholders.md") == "# Who must be satisfied"
 assert readers.briefing(slug, "missing.md") is None and readers.briefing(slug, None) is None
-ok, why = magic.analysis_verdict("...\nVERDICT Young Americans Center: partly; Bill Reynolds: yes; smells like school: no\n")
+names = ["Partner Org", "Backer Name"]
+ok, why = magic.analysis_verdict("...\nVERDICT Partner Org: partly; Backer Name: yes; smells like school: no\n", names)
 assert ok, why
-ok, why = magic.analysis_verdict("VERDICT Young Americans Center: yes; Bill Reynolds: no; smells like school: no")
-assert not ok and "Bill Reynolds: no" in why
-ok, why = magic.analysis_verdict("VERDICT Young Americans: yes; Bill Reynolds: partly (the windfall); smells like schoolwork: yes")
-assert not ok and "smells like school: yes" in why
-ok, why = magic.analysis_verdict("no verdict at all")
+ok, why = magic.analysis_verdict("VERDICT Partner Org: yes; Backer Name: no; smells like school: no", names)
+assert not ok and "Backer Name: no" in why
+ok, why = magic.analysis_verdict("VERDICT Partner: yes; Backer Name: partly (the windfall); smells like schoolwork: yes", names)
+assert not ok and "smells like school: yes" in why and "Partner Org: yes" in why, why
+ok, why = magic.analysis_verdict("no verdict at all", names)
 assert not ok and why == ["no VERDICT line"]
-ok, why = magic.analysis_verdict("VERDICT Young Americans Center: yes; Bill Reynolds: partly; smells like school: no; school pages: 2")
+ok, why = magic.analysis_verdict("`VERDICT Partner Org: yes; Backer Name: partly; smells like school: no; school pages: 2`", names)
 assert ok and "smells like school: no (2 pages)" in why, why
+ok, why = magic.analysis_verdict("VERDICT Partner Org: yes; smells like school: no", names)
+assert not ok and "Backer Name: missing" in why, "a stakeholder left out of the line is not a pass"
+assert not magic.partner_checks(slug), "no stakeholders named: no analysis step"
+review.save_settings(slug, stakeholders=names)
+assert magic.partner_checks(slug) and magic.stakeholders(slug) == names
+review.save_settings(slug, stakeholders=[])
 assert magic.words("one two  three\nfour") == 4
 src = pathlib.Path("app/magic.py").read_text()
 assert 'only=["analyst"] if n == 1 else None' in src and "CUT PASS" in src, "the analysis loop cuts, and the readers read again with the Analyst"
@@ -289,19 +296,22 @@ print("4g. key pages: mapped, their words held in the script, their look sent al
 # 4h. the renderer: each model's own locks, the plate, the key art; one bad page never stops the book
 from app import render
 sheets = tmp.parent / "sheets"
-for d, f in (("_style", "plate.png"), ("alex-phantum-gemini", "lock.png"), ("cassian-lock-gemini", "lock.png"),
+locks_dir = projects.campaign_dir(kslug) / "style" / "locks"
+for d, f in (("alex-phantum-gemini", "lock.png"), ("cassian-lock-gemini", "lock.png"),
              ("alex-phantum-sunburst", "notes.txt"), ("tj-gemini", "description.txt")):
-    (sheets / d).mkdir(parents=True, exist_ok=True); (sheets / d / f).write_bytes(b"\x89PNG")
+    (locks_dir / d).mkdir(parents=True, exist_ok=True); (locks_dir / d / f).write_bytes(b"\x89PNG")
+(projects.campaign_dir(kslug) / "style" / "plate.png").write_bytes(b"\x89PNG")
 render.SHEETS_DIR = sheets
-assert render.lock_for("ALEX PHANTUM", "gemini").parent.name == "alex-phantum-gemini"
-assert render.lock_for("DIRECTOR CASSIAN LOCK", "gemini").parent.name == "cassian-lock-gemini"
-assert render.lock_for("ALEX PHANTUM", "sunburst") is None, "a lock not kept yet is no lock"
-assert render.lock_for("TJ", "gemini") is None
+render.MODELS.setdefault("gemini", "test/gemini")   # a second drawing model, for the test only (Gemini was dropped)
+assert render.lock_for(kslug, "ALEX PHANTUM", "gemini").parent.name == "alex-phantum-gemini"
+assert render.lock_for(kslug, "DIRECTOR CASSIAN LOCK", "gemini").parent.name == "cassian-lock-gemini"
+assert render.lock_for(kslug, "ALEX PHANTUM", "sunburst") is None, "a lock not kept yet is no lock"
+assert render.lock_for(kslug, "TJ", "gemini") is None
 bible = "## Characters\n\n### Alex Phantum\n\nA boy.\n\n### Tomas\n\nA miner.\n\n### Tomas Reed\n\nAn engineer.\n"
-(sheets / "tomas-reed-gemini").mkdir(); (sheets / "tomas-reed-gemini" / "lock.png").write_bytes(b"x")
-assert render.lock_for("ALEX", "gemini", bible).parent.name == "alex-phantum-gemini"
-assert render.lock_for("TOMAS", "gemini", bible) is None, "Tomas the miner is not Tomas Reed"
-assert render.lock_for("TOMAS REED", "gemini", bible).parent.name == "tomas-reed-gemini"
+(locks_dir / "tomas-reed-gemini").mkdir(); (locks_dir / "tomas-reed-gemini" / "lock.png").write_bytes(b"x")
+assert render.lock_for(kslug, "ALEX", "gemini", bible).parent.name == "alex-phantum-gemini"
+assert render.lock_for(kslug, "TOMAS", "gemini", bible) is None, "Tomas the miner is not Tomas Reed"
+assert render.lock_for(kslug, "TOMAS REED", "gemini", bible).parent.name == "tomas-reed-gemini"
 spec = {"page": 2, "items": [{"type": "balloon", "speaker": "ALEX", "text": "Hi."}], "tiers": [{"panels": [{"description": "Alex at the pump."}]}]}
 ctx = {**prompts.context(kslug), "slug": kslug, "bible": bible}
 refs = render.references(kslug, "gemini", spec, ctx)

@@ -4,7 +4,7 @@ A script carries two kinds of text. One kind is printed: the art as described, c
 balloons, screen text, sound effects. The other is the writer talking to the room: what a page
 is for, how it is laid out, what the reader should feel, what changed since last round. A cold
 reader must see only the first kind, or the report is about the plan instead of the pages. The
-customer who read Prosperity's fourth draft had none of the second kind, and neither should
+customer who read one book's fourth draft had none of the second kind, and neither should
 the room's readers."""
 import re
 
@@ -13,7 +13,7 @@ from . import projects
 # a line that is the writer talking, by its label
 _NOTE = re.compile(
     r"^\s*(?:\*\*)?(issue question|page-turn question|reader question|cliffhanger question|turn question|page function|page-turn function|page intent|page check|chapter function|chapter intent|"
-    r"central question|prosperity principle|style block|layout|rows? [a-z]\b|reading order|composition|timing|"
+    r"central question|(?:[a-z]+ )?principle|style block|layout|rows? [a-z]\b|reading order|composition|timing|"
     r"locked(?: words| layout)?|changed|intent|function|image prompt|writers.? room (?:draft|review)|draft script|graphic novel story draft)\b", re.I)
 # a sentence inside an art description that is aimed at the artist or the room, not the eye
 _ASIDE = re.compile(
@@ -39,7 +39,7 @@ def pages_only(text):
     to the page number, asides to the artist removed from the art, chapters called issues."""
     out, skip = [], False
     for line in (text or "").splitlines():
-        if re.match(r"^\s*#*\s*\**\s*(chapter function|central question|prosperity principle)\b", line, re.I):
+        if re.match(r"^\s*#*\s*\**\s*(chapter function|central question|(?:[a-z]+ )?principle)\b", line, re.I):
             skip = True
         if re.match(r"^\s*#*\s*PAGE\s+\d+", line, re.I):
             skip = False

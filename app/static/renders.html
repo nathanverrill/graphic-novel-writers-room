@@ -126,7 +126,7 @@ $("#camp").addEventListener("change", () => { state.slug = $("#camp").value; loa
   const all = await api("/api/projects");
   const names = (all.projects || all).map((p) => (typeof p === "string" ? p : p.slug));
   const want = new URLSearchParams(location.search).get("p");
-  state.slug = names.includes(want) ? want : names.includes("prosperity") ? "prosperity" : names[0];
+  state.slug = names.includes(want) ? want : names[0];
   $("#camp").innerHTML = names.map((n) => `<option ${n === state.slug ? "selected" : ""}>${esc(n)}</option>`).join("");
   await load();
 })();

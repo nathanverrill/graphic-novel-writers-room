@@ -30,6 +30,7 @@ DEFAULT_SETTINGS = {"pages": None, "chapter": None, "lettering": "layer", "max_p
                     "execution_rounds": 2,   # production: rounds of pages before the book is taken as it is
                     "cold_read_rounds": 2,   # production: cold reads before the script is taken as it is (magic._coldread)
                     "analysis_rounds": 2,    # production: analyses before the script is taken as it is (magic._analysis)
+                    "stakeholders": None,    # names the Analyst reads the book as (rules/stakeholders.md); none = no analysis
                     "issue_pages": None,  # pages an issue: splits a script the writer did not mark into issues
                     "models": None,      # {role id: model}: this campaign's own models, over agent.json (an experiment)
                     "scope": None,       # set: execution is a proof of one page (magic's proof); None = the book

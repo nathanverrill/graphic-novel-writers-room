@@ -9,7 +9,7 @@ with `PYTHONPATH=.` so `app` imports.
 ```
 PYTHONPATH=. python3 tests/test_intake.py      # the pipeline, against a fake provider
 PYTHONPATH=. python3 tests/test_prompts.py     # the prompt contract
-PYTHONPATH=. python3 tests/dryrun_intake.py prosperity /tmp/dry [synthesis|revision]
+PYTHONPATH=. python3 tests/dryrun_intake.py <world> /tmp/dry [synthesis|revision]
 ```
 
 **`test_intake.py`** builds a throwaway campaign in a temp directory, replaces `llm.chat` with

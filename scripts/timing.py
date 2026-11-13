@@ -1,7 +1,7 @@
 """Timing for a campaign's production rounds: one row per model call, from the rounds' call logs.
 
-    python scripts/timing.py prosperity-kimi            # every round on the production desk
-    python scripts/timing.py prosperity-kimi r50 r53    # a range of rounds
+    python scripts/timing.py <world>            # every round on the production desk
+    python scripts/timing.py <world> r50 r53    # a range of rounds
 
 Each round folder under production/previous/ keeps <round>-calls.jsonl: the model, the role (from
 the call's log file name), tokens, duration and cost. The summary is per round and per role, and

@@ -138,7 +138,15 @@
 </dialog>
 
 <script>
-const SLUG = new URLSearchParams(location.search).get("p") || "prosperity";
+// which book: ?p=, or the first one there is (the page names none itself)
+const SLUG = new URLSearchParams(location.search).get("p");
+if (!SLUG) {
+  fetch("/api/projects").then((r) => r.json()).then(({ projects }) => {
+    if (!projects?.length) { document.body.textContent = "No books yet. Make one in the Studio."; return; }
+    const u = new URL(location.href); u.searchParams.set("p", projects[0]); location.replace(u);
+  });
+  throw new Error("no book picked yet: going to the first one");
+}
 const TAG = "sunburst";                       // the model that draws the book
 const TRY_TAGS = ["sunburst", "gemini"];      // pictures shown, in order of preference
 const CHAIN_KEY = `sr-chain-${SLUG}`;         // writing | drawing | lettering, while a run is on

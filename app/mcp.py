@@ -20,7 +20,7 @@ from mcp.server.mcpserver import MCPServer
 from . import projects, prompts, review, rules, search, thumbnails
 from .agents import load_tools, random_entry
 
-PROJECT_ARG = "The project to act on, e.g. 'prosperity'. Call list_projects to see them."
+PROJECT_ARG = "The project to act on, e.g. 'my-world'. Call list_projects to see them."
 EXTRA = {   # what a client outside a round needs that an agent mid-round does not
     "list_artifacts": "Takes the project to list.",
     "read_artifact": PROJECT_ARG,

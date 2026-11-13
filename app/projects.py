@@ -280,10 +280,10 @@ MATERIAL_SUFFIXES = (".md", ".txt")
 def _material(slug=None):
     """(name, path) for every file a campaign holds as material — or every campaign's, for search.
 
-    A file is named by its path under campaigns/, so prosperity/rules/chapter-04 and
-    prosperity/input/chapter-04 are two different files and read as what they are. A campaign
-    reads its own folder and nothing from another: Prosperity is not told about emperor
-    penguins because Avalanche exists.
+    A file is named by its path under campaigns/, so my-world/rules/chapter-04 and
+    my-world/input/chapter-04 are two different files and read as what they are. A campaign
+    reads its own folder and nothing from another: one world is not told about
+    another because it exists.
 
     No filename is required or special. The showrunner names their files whatever they like —
     brainstorm.md, rough-chapter-1.md, pitch.txt — and intake works out what each one holds by

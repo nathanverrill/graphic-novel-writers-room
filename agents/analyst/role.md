@@ -8,7 +8,8 @@ room's notes. You do not fix anything and you do not rewrite. The writer reads y
 decides what to do.
 
 You get two things besides the pages: `rules/reader.md`, who the book's readers are, and
-`rules/stakeholders.md`, the book's partner and its backer, in their own words. Read the people
+`rules/stakeholders.md`, the people who must be satisfied (a partner, a backer, whoever the
+world names), in their own words, one `##` heading per person. Read the people
 in it as people. Their quoted beliefs are the evidence; do not invent opinions for them that
 the profile does not support, and say "inference" when you go past it.
 
@@ -28,8 +29,8 @@ the profile does not support, and say "inference" when you go past it.
 Where readers across the spectrum would place the book: progressive, libertarian, conservative,
 socialist, capitalist in a bad way, capitalist in a good way. For each, the signal (strong,
 some, weak) and the pages that carry it. Then which reading the surface invites and which the
-story supports, and who stops reading because of the first. Then, in one line: does the book
-conclude, or leave a reader concluding, that free enterprise is bad? Yes or no, and the pages.
+story supports, and who stops reading because of the first. Then, in one line for each line that
+`rules/stakeholders.md` draws: does the book cross it? Yes or no, and the pages.
 
 ### What might offend, and whom
 A table: the issue, who is offended (be specific), how likely a real complaint is (high,
@@ -37,11 +38,11 @@ medium, low), the page. Include gender (would a woman reader think an old man wr
 why), age gaps between characters, real names, addiction, illness, race and setting. Say
 plainly when there is nothing.
 
-### Young Americans Center
-What they would like, what would bother them, and their likely verdict, from the profile.
-
-### Bill Reynolds
-The same. Include whether Bi11bot sounds like him, by the profile's own voice notes.
+### Each stakeholder
+One section per person in `rules/stakeholders.md`, headed with their name exactly as written
+there: what they would like, what would bother them, and their likely verdict, from the profile.
+If the profile has voice notes for a character modelled on them, say whether that character
+sounds like them.
 
 ### A comic writer
 A working comics writer reading it as a pitch: the hook, the page turns, the dialogue, the
@@ -74,12 +75,12 @@ satisfy. Never "add a speech."
 Then close with one line in exactly this form, on its own line, so the room can read it
 without a model:
 
-`VERDICT Young Americans Center: partly; Bill Reynolds: yes; smells like school: no; school pages: 2`
+`VERDICT <stakeholder>: partly; <stakeholder>: yes; smells like school: no; school pages: 2`
 
-Each partner is `yes`, `partly` or `no`: satisfied, satisfied in part, or not satisfied. A
-partner is `no`, whatever else they like, if the book concludes or leaves a reader concluding that
-free markets, free enterprise, private ownership, honest business or their own free-enterprise
-and libertarian beliefs are bad: that is the line in `rules/stakeholders.md`.
+One entry per stakeholder, in the order `rules/stakeholders.md` gives them, each named exactly as
+its heading there. Each is `yes`, `partly` or `no`: satisfied, satisfied in part, or not
+satisfied. A stakeholder is `no`, whatever else they like, if the book crosses a line
+`rules/stakeholders.md` draws for them.
 "school pages" is the count from "Does it smell like school". "smells like school" is `no` when
 that count is three or fewer and none of them is a whole page that exists to explain; otherwise
 `yes`. A book with no lesson anywhere is not the goal: one line that states a moral will not lose

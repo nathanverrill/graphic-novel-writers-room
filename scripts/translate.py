@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """translate.py - letter the drawn book in another language, offline, at no cost.
 
-    python3 scripts/translate.py export prosperity lines.csv
-    python3 scripts/translate.py apply prosperity lines-es.csv ~/Desktop/prosperity-es
+    python3 scripts/translate.py export <world> lines.csv
+    python3 scripts/translate.py apply <world> lines-es.csv ~/Desktop/<world>-es
 
 export writes every word on the pages - balloons, captions, sound effects - from the production
 desk's layouts.md to a spreadsheet, one line per row, with an empty "translation" column. Fill
@@ -16,7 +16,7 @@ English lettered pages stay as they are.
 No model is called and nothing leaves the machine. Run it with the room's Python (it needs the
 same cairo and Pillow the renderer uses), or inside the container:
 
-    docker compose exec app python scripts/translate.py apply prosperity /app/lines-es.csv /app/out-es
+    docker compose exec app python scripts/translate.py apply <world> /app/lines-es.csv /app/out-es
 """
 import argparse
 import copy

@@ -22,8 +22,6 @@ IMAGE_MODEL = os.getenv("IMAGE_MODEL", "openai/gpt-image-2.5-sunburst")   # what
 # each campaign's Easel bucket, for the courtesy copy: EASEL_BUCKETS="camp=bucket,camp=bucket",
 # set by the deployment; unset, no copy is made
 EASEL_BUCKET = dict(p.split("=", 1) for p in os.getenv("EASEL_BUCKETS", "").split(",") if "=" in p)
-CAMPS = {"avalanche": "Avalanche", "avalanche-2": "Avalanche 2", "avengers": "Avengers",
-         "prosperity": "Prosperity", "worldbuilding": "Worldbuilding"}
 TEXT_EXT = (".md", ".txt")
 IMG_TYPE = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
             ".webp": "image/webp", ".gif": "image/gif"}
@@ -33,8 +31,29 @@ app = FastAPI()
 INDEX = (Path(__file__).parent / "index.html").read_text()
 
 
+CAMPS_FILE = "campaigns.json"     # {slug: title}: the workspaces, kept in the bucket, never in the code
+
+
+def camps():
+    """The workspaces. Kept in the bucket; the first time, made from the folders already there."""
+    b = bucket().blob(CAMPS_FILE)
+    if b.exists():
+        try:
+            return json.loads(b.download_as_text())
+        except Exception:
+            return {}
+    found = {}
+    for blob in bucket().list_blobs(prefix=""):
+        slug, sep, _ = blob.name.partition("/")
+        if sep and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", slug):
+            found.setdefault(slug, slug.replace("-", " ").title())
+    if found:
+        b.upload_from_string(json.dumps(found), "application/json")
+    return found
+
+
 def camp_ok(camp):
-    if camp not in CAMPS:
+    if camp not in camps():
         raise HTTPException(404, "no such campaign")
 
 
@@ -62,7 +81,19 @@ def _key():
 
 @app.get("/api/config")
 def config():
-    return {"configured": bool(_key()), "campaigns": CAMPS}
+    return {"configured": bool(_key()), "campaigns": camps()}
+
+
+@app.post("/api/campaigns")
+def add_camp(d: dict = Body(...)):
+    title = (d.get("title") or "").strip()[:60]
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40]
+    if not slug:
+        raise HTTPException(400, "give the campaign a name")
+    all_ = camps()
+    all_.setdefault(slug, title)
+    bucket().blob(CAMPS_FILE).upload_from_string(json.dumps(all_), "application/json")
+    return {"slug": slug, "campaigns": all_}
 
 
 @app.post("/api/key")
@@ -143,7 +174,7 @@ def chat(camp: str, d: dict = Body(...)):
             if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("content")][-30:]
     if not msgs:
         raise HTTPException(400, "say something")
-    parts = [f"You are the brainstorming partner of the team now working on {CAMPS[camp]}, a "
+    parts = [f"You are the brainstorming partner of the team now working on {camps()[camp]}, a "
              "hard-SF graphic novel. The writers' room has finished pre-production; everything "
              "below is DRAFT - raw material to improve, not gospel. Help the team riff: sharpen "
              "characters, fix the plot, find holes, propose better versions. Be concrete and "
@@ -306,7 +337,7 @@ def synthesize(camp: str, d: dict = Body(...)):
         raise HTTPException(404, f"no such file: {name}")
     out = _model(key, [
         {"role": "system", "content":
-         f"You are updating the canon of {CAMPS[camp]}, a hard-SF graphic novel. The team's "
+         f"You are updating the canon of {camps()[camp]}, a hard-SF graphic novel. The team's "
          "accepted refinements must be folded into the file so it stands alone as current "
          "canon. Rewrite the COMPLETE file: weave in every refinement that concerns it; remove "
          "or rewrite anything a refinement supersedes; keep the file's structure, heading style "
@@ -344,8 +375,8 @@ def synthesize_finish(camp: str):
 
 def _compiled_text(camp):
     parts, imgs = _material(camp, cap=120000)
-    head = (f"# {CAMPS[camp]} — compiled canon\n\n"
-            f"Everything the {CAMPS[camp]} workspace holds, in one file. Draft files first; if "
+    head = (f"# {camps()[camp]} — compiled canon\n\n"
+            f"Everything the {camps()[camp]} workspace holds, in one file. Draft files first; if "
             "a refinements section closes the file, it is the newest canon and overrides the "
             "drafts wherever they conflict.\n")
     if imgs:

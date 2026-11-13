@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """make_packets.py - from the material to the page packets with no clicks.
 
-    python3 scripts/make_packets.py prosperity
-    python3 scripts/make_packets.py prosperity --model openai/gpt-5.6-luna --fresh --out ~/Desktop
+    python3 scripts/make_packets.py <world>
+    python3 scripts/make_packets.py <world> --model openai/gpt-5.6-luna --fresh --out ~/Desktop
 
 Every default accepted: intake reads the material, the open items are answered with the room's
 own suggestions, intake folds them in and is approved, and production runs to the layouts:

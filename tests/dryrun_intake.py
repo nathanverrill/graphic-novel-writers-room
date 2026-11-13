@@ -7,7 +7,9 @@ import sys, pathlib
 from app import intake, openitems, phases, projects, review, notes as notes_mod
 from app.agents import load_roles
 
-SLUG = sys.argv[1] if len(sys.argv) > 1 else "prosperity"
+if len(sys.argv) < 2:
+    sys.exit("usage: dryrun_intake.py <world> [out-dir] [synthesis|revision]")
+SLUG = sys.argv[1]
 OUT = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "dryrun-out")
 MODE = sys.argv[3] if len(sys.argv) > 3 else None
 OUT.mkdir(parents=True, exist_ok=True)

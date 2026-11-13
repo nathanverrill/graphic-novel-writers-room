@@ -130,7 +130,7 @@ async function loadCanon() {
     try { state.canon[c] = await (await fetch(`/sheets/api/campaigns/${encodeURIComponent(c)}`)).json(); } catch { state.canon[c] = null; }
   }
 }
-const pretty = (n) => (n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s-])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bBi11bot\b/i, "Bi11bot") : n);
+const pretty = (n) => (n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s-])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : n);
 function lookOf(text, kind) {
   const lock = kind === "character" && String(text).match(/(?:\*\*)?Visual lock(?:\*\*)?\s*[—:-]\s*([\s\S]+?)(?:\n\n|$)/i);
   return (lock ? lock[1] : String(text)).replace(/`\([^)]*\)`/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim().slice(0, 1400);

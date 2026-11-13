@@ -171,7 +171,7 @@ def keywords(chunk_text, headings, doc_terms, corpus_df, docs_total, limit=12):
 def library_files():
     """Everything the room can read: (name, path, scope, kind).
 
-    The scope is where it sits — prosperity/rules, prosperity/input — so a search can
+    The scope is where it sits — my-world/rules, my-world/input — so a search can
     ask one campaign, or one kind of material, without knowing the file names."""
     return [(f["name"], CAMPAIGNS_DIR / f["name"], f["group"], f["kind"]) for f in projects.library()]
 

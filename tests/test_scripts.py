@@ -11,7 +11,7 @@ from conftest import SCRIPTS
 ROOT = Path(__file__).resolve().parent.parent
 # failing on main before the containers work began (2026-11-09); strict, so a fix shows up
 KNOWN_FAILING = {
-    "test_production.py": "render.lock_for() now takes a tag; the test still calls it without one",
+    "test_production.py": "4h: render.page() no longer writes lettered/ pages the way the test expects",
     "test_prompts.py": "the desk's prior list is no longer delimited the way the test expects",
 }
 

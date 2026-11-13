@@ -123,13 +123,7 @@ dialog .end{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 <body>
 <header>
   <h1>Riff</h1>
-  <select id="camp" title="Which book you're riffing on">
-    <option value="avalanche">Avalanche</option>
-    <option value="avalanche-2">Avalanche 2</option>
-    <option value="avengers">Avengers</option>
-    <option value="prosperity">Prosperity</option>
-    <option value="worldbuilding">Worldbuilding</option>
-  </select>
+  <select id="camp" title="Which book you're riffing on"></select>
   <span class="note">pre-production is the draft &mdash; make it better</span>
   <span class="spacer"></span>
   <button id="logbtn" title="Every refinement the team has accepted">Refinements log</button>
@@ -211,9 +205,16 @@ dialog .end{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 <script>
 const $ = id => document.getElementById(id);
 const chat = $("chat"), box = $("box");
-let configured = false, camp = localStorage.getItem("riff-camp") || "avalanche";
+let configured = false, camp = localStorage.getItem("riff-camp") || "";
 let history = [];
-$("camp").value = camp;
+const escOpt = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function fillCamps(all){
+  const slugs = Object.keys(all);
+  if (!slugs.includes(camp)) camp = slugs[0] || "";
+  $("camp").innerHTML = slugs.map(s => `<option value="${escOpt(s)}">${escOpt(all[s])}</option>`).join("")
+    + `<option value="__new">+ New campaign…</option>`;
+  $("camp").value = camp || "__new";
+}
 
 const chatKey = () => "riff-chat-" + camp;
 function loadChat(){
@@ -230,12 +231,20 @@ function loadChat(){
 }
 const saveChat = () => { try { localStorage.setItem(chatKey(), JSON.stringify(history.slice(-60))) } catch {} };
 
-fetch("/api/config").then(r => r.json()).then(c => {
+const ready = fetch("/api/config").then(r => r.json()).then(c => {
   configured = !!c.configured;
+  fillCamps(c.campaigns || {});
   if (!configured) $("settings").showModal();
 });
 
-$("camp").onchange = () => {
+$("camp").onchange = async () => {
+  if ($("camp").value === "__new"){
+    const title = (window.prompt("Name the new campaign") || "").trim();
+    if (!title){ $("camp").value = camp || "__new"; return; }
+    const r = await (await fetch("/api/campaigns", {method: "POST", headers: {"Content-Type": "application/json"},
+                                 body: JSON.stringify({title})})).json();
+    camp = r.slug; fillCamps(r.campaigns || {});
+  }
   camp = $("camp").value;
   localStorage.setItem("riff-camp", camp);
   files(); loadViz(); loadChat(); box.focus();
@@ -622,7 +631,7 @@ $("s-save").onclick = async () => {
   $("settings").close(); box.focus();
 };
 
-files(); loadViz(); loadChat(); box.focus();
+ready.then(() => { if (camp) { localStorage.setItem("riff-camp", camp); files(); loadViz(); loadChat(); } box.focus(); });
 </script>
 </body>
 </html>

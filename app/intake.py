@@ -16,7 +16,7 @@ story beat turns up in a character note, so routing source files to destinations
 would lose exactly the material intake exists to find. Read broadly, write narrowly.
 
 It is also what makes the output usable. Asked for several long files in one reply, a model
-spends its budget on the first and compresses the rest - measured on Prosperity at 38-52% of
+spends its budget on the first and compresses the rest - measured on one book at 38-52% of
 source, with the last file half empty. One call per file gives each its own output allowance.
 
 The three calls are independent views of one snapshot. They may read an ambiguity differently -
@@ -966,7 +966,7 @@ class Intake:
         """A revision comes back whole, or not at all.
 
         Pass 4 returns each file changed only where a decision or a note reaches it, so a reply
-        much shorter than the file it revises has dropped material, not tightened it: Prosperity
+        much shorter than the file it revises has dropped material, not tightened it: one book
         lost its whole world.md to a two-line "nothing reaches this file" note, and 40% of every
         character entry to one decision about the supporting cast. Such a reply is asked for once
         more; if it is short again, the file stays as it was and the round says so. Returns
