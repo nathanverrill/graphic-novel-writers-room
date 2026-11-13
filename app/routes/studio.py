@@ -1,4 +1,4 @@
-"""The Studio, the proof, suggestions and composites (app/studio.py, app/proof.py)."""
+"""The Studio, the proof, suggestions and composites (app/studio/, app/proof.py)."""
 import io
 import json
 import re
@@ -14,7 +14,7 @@ from .lettering import _lettering, _proof_changed
 router = APIRouter()
 
 
-# ---- the studio: every book on a shelf, and one book in create, run, pages or versions (app/studio.py) ----
+# ---- the studio: every book on a shelf, and one book in create, run, pages or versions (app/studio/) ----
 
 from .. import studio  # noqa: E402 - kept with its routes, so the studio can be taken out in one piece
 

@@ -243,7 +243,7 @@ document is about that screen. The two link to each other: the footer on `/`, th
 ## The Studio
 
 `/studio` puts every book on one shelf and opens one book at a time in four modes, with the
-room's machinery out of sight (`app/studio.py`, state under `data/worlds/<slug>/studio/`):
+room's machinery out of sight (`app/studio/`, state under `data/worlds/<slug>/studio/`):
 
 | Mode | What it does |
 |---|---|
