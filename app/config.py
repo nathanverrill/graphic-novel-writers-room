@@ -214,6 +214,8 @@ SETTINGS = [
     ("JOBS", "inline", "inline = long jobs run in the app; queue = the worker runs them", False),
     ("WORKER_GRACE", "140", "seconds the worker waits for jobs at work when stopped", False),
     ("WRITERS_ROOM_SECRET", "", "locks each world's API key (or WRITERS_ROOM_SECRET_FILE)", True),
+    ("AUTH", "", "keycloak = sign-in and roles from compose.infra.yml; blank = everyone is an admin", False),
+    ("TOOLS_TOKEN", "", "what the tools show the app when sign-in is on", True),
 ]
 
 

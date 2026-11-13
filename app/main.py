@@ -4,9 +4,10 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import mcp, objectstore, projects, search
+from . import auth, mcp, objectstore, projects, search
 from .routes import agents as agents_routes
 from .routes import ai, bible, easy, evals, pages, runs, screens, versions, worlds
 from .routes import lettering as lettering_routes
@@ -55,6 +56,27 @@ async def lifespan(_app):
 
 app = FastAPI(title="Graphic Novel Writers' Room", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.middleware("http")
+async def signed_in(request: Request, call_next):
+    """The roles (app/auth.py): viewers read, editors work, admins also open AI Config."""
+    who = auth.person(request.headers)
+    refused = auth.allowed(who, request.method, request.url.path)
+    if refused:
+        if "text/html" in request.headers.get("accept", ""):     # a page: say it in words
+            return HTMLResponse(f'<!doctype html><meta charset="utf-8"><title>Not for you</title>'
+                                f'<p style="font:16px system-ui;margin:2rem">{refused[1].capitalize()}. '
+                                f'<a href="/">Back to the worlds</a></p>', status_code=refused[0])
+        return JSONResponse({"detail": refused[1]}, status_code=refused[0])
+    request.state.person = who
+    return await call_next(request)
+
+
+@app.get("/api/me")
+def me(request: Request):
+    """Who is signed in and their role; the nav shows it and hides what they can't open."""
+    return request.state.person
 
 
 @app.middleware("http")

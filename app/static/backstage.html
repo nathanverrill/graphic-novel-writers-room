@@ -50,14 +50,14 @@ document.getElementById("desks").innerHTML = DESKS.map(([u, t, d]) =>
 
 const money = (n) => `$${(n || 0).toFixed(2)}`;
 Promise.all([fetch(`/api/worlds/${encodeURIComponent(W)}/status`).then((r) => r.json()),
-             fetch(`/api/projects/${encodeURIComponent(W)}/ai`).then((r) => r.json())]).then(([s, ai]) => {
+             fetch(`/api/projects/${encodeURIComponent(W)}/ai`).then((r) => (r.ok ? r.json() : {}))]).then(([s, ai]) => {
   const p = s.pages || {};
   const rows = [
     ["Phase", esc(s.phase)], ["Next", esc((s.next || []).join(", ") || "—")],
     ["Pages", p.total ? `${p.total} laid out · ${p.drawn} drawn · ${p.lettered} lettered · ${p.approved} approved${p.flagged ? ` · ${p.flagged} flagged` : ""}` : "none laid out yet"],
     ["Spent", `${money(s.spent.total)}: writing ${money(s.spent.writing)}, drawing ${money(s.spent.drawing)}, other ${money(s.spent.other)}`],
-    ["Endpoint", `<code>${esc(ai.endpoint)}</code>`],
-    ["Models", Object.entries(ai.models || {}).map(([t, m]) => `${t} <code>${esc(m)}</code>`).join(" · ")],
+    ...(ai.endpoint ? [["Endpoint", `<code>${esc(ai.endpoint)}</code>`],      // admins only (AI Config)
+      ["Models", Object.entries(ai.models || {}).map(([t, m]) => `${t} <code>${esc(m)}</code>`).join(" · ")]] : []),
     ["Files", `<code>data/worlds/${esc(W)}/</code>`],
   ];
   document.getElementById("facts").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");

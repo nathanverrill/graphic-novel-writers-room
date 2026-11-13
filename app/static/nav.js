@@ -1,11 +1,12 @@
 /* The one navigation bar, on every page (docs/plans/world-builder.md, "Navigation"):
  *
- *   World Builder   [world ▾]   Agents   Tools
+ *   World Builder   [world ▾]   Agents   Tools                 sam · editor  Sign out
  *   Overview  Bible  Comic  Backstage  AI Config          where it stands, from /status
  *   ⚠ No working API key for this world.  [Set key]       only inside a world
  *
  * The world comes from the page's URL (/worlds/<w>/..., or ?p= on a backstage page). The
  * status line is GET /api/worlds/<w>/status, the one source every screen's numbers come from.
+ * Who is signed in is GET /api/me (app/auth.py): AI Config shows for admins only.
  * Include with defer; no framework. */
 
 (function () {
@@ -35,14 +36,22 @@
     <a class="wr-brand" href="/"${cur(here === "/")}>World Builder</a>
     <select class="wr-world" aria-label="World"><option value="">${world ? esc(world) : "Choose a world"}</option></select>
     <a href="/agents"${cur(here === "/agents")}>Agents</a>
-    <a href="/tools"${cur(here === "/tools")}>Tools</a>`;
+    <a href="/tools"${cur(here === "/tools")}>Tools</a>
+    <span class="wr-me"></span>`;
   document.body.prepend(bar);
+  const me = fetch("/api/me").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  me.then((m) => {
+    if (!m || !m.auth) return;
+    bar.querySelector(".wr-me").innerHTML =
+      `${esc(m.user)} · ${esc(m.role)} <a href="/oauth2/sign_out?rd=${enc(location.origin + "/")}">Sign out</a>`;
+  });
   const pick = bar.querySelector(".wr-world");
   pick.onchange = () => {
     if (pick.value) location.href = `/worlds/${enc(pick.value)}${currentTab && currentTab !== "/backstage" ? currentTab : ""}`;
   };
 
-  fetch("/api/projects").then((r) => r.json()).then(({ projects }) => {
+  Promise.all([fetch("/api/projects").then((r) => r.json()), me]).then(([{ projects }, m]) => {
+    const admin = !m || m.role === "admin";
     projects = projects || [];
     if (world && !projects.includes(world)) world = "";
     pick.innerHTML = (world ? "" : `<option value="">Choose a world</option>`) +
@@ -50,14 +59,14 @@
     if (!world || currentTab === null) return;
     const tabs = document.createElement("div");
     tabs.className = "wr-tabs";
-    tabs.innerHTML = TABS.map(([t, name]) => `<a href="/worlds/${enc(world)}${t}"${cur(t === currentTab)}>${name}</a>`).join("")
+    tabs.innerHTML = TABS.filter(([t]) => admin || t !== "/ai").map(([t, name]) => `<a href="/worlds/${enc(world)}${t}"${cur(t === currentTab)}>${name}</a>`).join("")
       + `<span class="wr-status"></span>`;
     bar.after(tabs);
-    status(tabs.querySelector(".wr-status"), tabs);
+    status(tabs.querySelector(".wr-status"), tabs, admin);
   }).catch(() => {});
 
   const money = (n) => `$${(n || 0).toFixed(2)}`;
-  function status(el, tabs) {
+  function status(el, tabs, admin) {
     fetch(`/api/worlds/${enc(world)}/status`).then((r) => (r.ok ? r.json() : null)).then((s) => {
       if (!s) return;
       const p = s.pages || {};
@@ -70,7 +79,7 @@
         const b = document.createElement("div");
         b.className = "wr-banner";
         b.innerHTML = `${s.key === "missing" ? `No API key for ${esc(s.name)} yet.` : `${esc(s.name)}'s API key isn't working.`}
-          <a href="/worlds/${enc(world)}/ai">Set key</a>`;
+          ${admin ? `<a href="/worlds/${enc(world)}/ai">Set key</a>` : "Ask an admin to set one."}`;
         tabs.after(b);
       }
     }).catch(() => {});

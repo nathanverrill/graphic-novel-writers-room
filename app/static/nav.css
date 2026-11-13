@@ -24,3 +24,6 @@
   padding: .45rem 1rem; font-size: .85rem; }
 .wr-banner a { color: inherit; font-weight: 600; margin-left: .5rem; }
 @media (max-width: 40rem) { .wr-side, .wr-status { margin-left: 0; } }
+
+.wr-me { margin-left: auto; font-size: .82rem; opacity: .85; white-space: nowrap; }
+.wr-me a { margin-left: .5rem; }
