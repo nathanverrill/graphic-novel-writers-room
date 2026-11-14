@@ -144,7 +144,9 @@ def face(ctx=None):
 def balanced(text, f, size, max_w, boxed=False, max_h=None):
     """The text broken into lines. A balloon's lines swell in the middle, the way a lettered
     balloon reads, at about the shape of a comic balloon; a box takes the fewest lines that fit."""
-    words = text.split() or [""]
+    words = text.split()
+    if not words:                       # an emptied balloon: nothing to break (was a divide by zero)
+        return [""]
     n, sp = len(words), f.width(" ", size)
     ww = [f.width(w, size) for w in words]
     line_w = lambda i, j: sum(ww[i:j]) + sp * (j - i - 1)
