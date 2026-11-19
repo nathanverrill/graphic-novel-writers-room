@@ -1,24 +1,12 @@
-:root {
-  --bg: #f6f3ee;
-  --panel: #fffdf9;
-  --ink: #1d1b18;
-  --muted: #7a7266;
-  --line: #e2dcd2;
-  --accent: #c2410c;
-  --ok: #3f7d3a;
-  --bad: #b42318;
-  --work: #b7791f;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 14px;
-  color: var(--ink);
-}
+@import url("/static/theme.css");   /* the shared colours and type */
+:root { font-size: 14px; }           /* the desks are dense; the Comic tab reads at 16px */
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); }
+body { margin: 0; }
 [hidden] { display: none !important; }
 
 header {
   display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
-  padding: .75rem 1.25rem; border-bottom: 2px solid var(--ink); background: var(--panel);
+  padding: .75rem 1.25rem; border-bottom: 1px solid var(--line); background: var(--panel);
 }
 h1 { margin: 0; font-size: 1.3rem; letter-spacing: -.01em; }
 h1 a { color: inherit; text-decoration: none; }

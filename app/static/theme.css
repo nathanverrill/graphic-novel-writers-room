@@ -1,0 +1,29 @@
+/* The one look: colours, type and shapes every screen shares (docs/plans/world-builder.md, step 4).
+   style.css imports this; the Comic tab (studio.html) and the nav bar (nav.css) read the same
+   tokens, so a colour changed here changes everywhere. Light only: the art and the lettering are
+   judged on paper white, so the screens around them are too. */
+:root {
+  color-scheme: light;
+  --bg: #f6f3ee;       /* the page */
+  --panel: #fffdf9;    /* cards, bars, dialogs */
+  --soft: #efe9df;     /* image wells, user chat bubbles */
+  --ink: #1d1b18;
+  --muted: #7a7266;
+  --line: #e2dcd2;
+  --accent: #c2410c;   /* the current tab, links that act */
+  --ok: #3f7d3a;
+  --good: var(--ok);
+  --bad: #b42318;
+  --work: #b7791f;     /* running, waiting */
+  --radius: 6px;       /* cards and image wells */
+  --radius-ctl: 4px;   /* buttons and fields */
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font); }
+
+/* Tabs inside a screen look like the nav's tabs: plain text, an accent underline on the current one. */
+.wr-subtabs { display: flex; gap: .25rem 1rem; flex-wrap: wrap; }
+.wr-subtabs a, .wr-subtabs button { color: var(--muted); text-decoration: none; background: none; border: 0;
+  border-radius: 0; padding: .3rem .1rem; font: inherit; font-weight: 400; cursor: pointer; }
+.wr-subtabs a:hover, .wr-subtabs button:hover { color: var(--ink); }
+.wr-subtabs .on, .wr-subtabs [aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }

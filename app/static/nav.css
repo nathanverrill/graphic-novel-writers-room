@@ -1,9 +1,10 @@
-/* The one navigation bar (nav.js). Its own colours, so it looks the same on every page,
-   whatever that page's own stylesheet does. Light only, like the pages under it. */
+/* The one navigation bar (nav.js). Its colours come from theme.css; the fallbacks keep it right on
+   a page that has not loaded it yet. */
 .wr-nav, .wr-tabs, .wr-banner {
-  --wr-ink: #1d1b18; --wr-bg: #fffdf9; --wr-line: #e2dcd2; --wr-muted: #7a7266; --wr-accent: #c2410c;
+  --wr-ink: var(--ink, #1d1b18); --wr-bg: var(--panel, #fffdf9); --wr-line: var(--line, #e2dcd2);
+  --wr-muted: var(--muted, #7a7266); --wr-accent: var(--accent, #c2410c);
   --wr-warn-bg: #fff4e5; --wr-warn-ink: #7a4b00; --wr-warn-line: #f0c27a;
-  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-sizing: border-box;
+  font: 14px/1.4 var(--font, system-ui, sans-serif); box-sizing: border-box;
 }
 .wr-nav { display: flex; align-items: center; gap: .4rem 1rem; flex-wrap: wrap; padding: .5rem 1rem;
   background: var(--wr-ink); color: var(--wr-bg); }

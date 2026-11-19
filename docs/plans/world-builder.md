@@ -280,8 +280,12 @@ Deploy files stay in `~/writers-room-deploy`.
    (laid out, drawn, lettered, approved, flagged) and spend (writing, drawing, other) to the nav,
    Worlds, Backstage, Production's spend card and the Studio shelf. `/studio`, `/easy`, `/quick`,
    `/showrunner` and `/ai` redirect; `landing.html`, `home.html` and `showrunner.html` are gone
-   (git history). Not done: one look — the Comic tab (the Studio) keeps its dark style, and the
-   backstage desks keep theirs under the new bar; minecraft/video tabs wait for those tools.
+   (git history). One look **done 2026-11-19** on branch `one-look`: `app/static/theme.css` holds
+   the colours, type and shapes; `style.css`, `nav.css` and the Comic tab read it; the Comic tab
+   lost its dark mode and pill tabs; the desks lost the old "Writers' room" header and
+   Production's blue; every page title is "<screen> · World Builder". Left as they are: the
+   Comic tab reads at 16px against the desks' 14px, and the live feed and the full-screen
+   reader stay dark. Not done: minecraft/video tabs wait for those tools.
 5. **Worker, three compose projects, Keycloak (8, 9, 13).**
    **Done 2026-11-13** on branch `world-builder`. Worker: `app/worker.py` (`python -m app.worker`,
    the app's image) runs long jobs when `JOBS=queue`; starts marked `@jobs.in_worker` are queued

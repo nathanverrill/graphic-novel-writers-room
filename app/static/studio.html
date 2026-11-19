@@ -4,44 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6f3ee">
-<title>Studio · Writers' Room</title>
+<title>Comic · World Builder</title>
+<link rel="stylesheet" href="/static/theme.css">
 <style>
   /* The studio: the shelf of books, and one book at a time - create, run, pages, versions.
      None of the room's machinery shows here: no agents, rounds or files beyond the book's own. */
-  :root { --bg: #f6f3ee; --panel: #fffdf9; --ink: #1d1b18; --muted: #7a7266; --line: #e2dcd2;
-          --bad: #b42318; --good: #2f7d4f; --work: #b7791f; --soft: #efe9df; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #171614; --panel: #201e1b; --ink: #ece7df; --muted: #a39b8f;
-          --line: #3a3631; --bad: #f0786d; --good: #6cc391; --work: #e0a94a; --soft: #2a2724; }
-  }
+  /* Colours, type and shapes come from theme.css, like every other screen. */
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; font-size: 16px; line-height: 1.45; }
   a { color: inherit; }
   button, input, textarea, select { font: inherit; color: var(--ink); }
-  button { padding: .5rem 1rem; border-radius: 7px; border: 1px solid var(--ink); background: var(--panel); cursor: pointer; }
+  button { padding: .5rem 1rem; border-radius: var(--radius-ctl); border: 1px solid var(--ink); background: var(--panel); cursor: pointer; font-weight: 600; }
   button.go { background: var(--ink); color: var(--bg); }
   button.warn { border-color: var(--bad); color: var(--bad); }
   button.warn.sure { background: var(--bad); color: #fff; }
   button.quiet { border-color: var(--line); color: var(--muted); padding: .3rem .7rem; font-size: .85rem; }
   button:disabled { opacity: .45; cursor: default; }
-  input, textarea, select { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: .5rem .65rem; }
+  input, textarea, select { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-ctl); padding: .5rem .65rem; }
   textarea { width: 100%; resize: vertical; line-height: 1.45; }
   .muted { color: var(--muted); } .small { font-size: .84rem; }
   .bad { color: var(--bad); } .ok { color: var(--good); }
   header.top { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 16px;
-               border-bottom: 2px solid var(--ink); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+               border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
   header.top h1 { font-size: 1.2rem; margin: 0; }
   header.top h1 a { text-decoration: none; }
   header.top .crumb { color: var(--muted); text-decoration: none; }
-  nav.tabs { display: flex; gap: .25rem; margin-left: auto; flex-wrap: wrap; }
-  nav.tabs a { text-decoration: none; padding: .35rem .85rem; border-radius: 999px; color: var(--muted); }
-  nav.tabs a.on { background: var(--ink); color: var(--bg); }
+  nav.tabs { display: flex; gap: .25rem 1rem; margin-left: auto; flex-wrap: wrap; }
+  /* the book's tabs: the nav's tab look (theme.css .wr-subtabs) */
   nav.tabs a .dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--work); margin-left: .35rem; animation: pulse 1.4s infinite; }
   @keyframes pulse { 50% { opacity: .3; } }
   main { max-width: 74rem; margin: 0 auto; padding: 1.25rem 16px 4rem; }
   h2 { font-size: 1.1rem; margin: 0 0 .6rem; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; }
   .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
   .msg { font-size: .9rem; min-height: 1.2em; }
 
@@ -212,7 +206,7 @@
 <header class="top">
   <h1><a href="/">Comic</a></h1>
   <span id="crumb"></span>
-  <nav class="tabs" id="tabs" hidden></nav>
+  <nav class="tabs wr-subtabs" id="tabs" hidden></nav>
 </header>
 <main id="main"></main>
 <dialog id="dlg"></dialog>
