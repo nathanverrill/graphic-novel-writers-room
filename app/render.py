@@ -236,8 +236,10 @@ def page(slug, tag, spec, ctx, key):
     _update(slug, tag, n, state="drawing", stage="drawing", attempt=1, job="", refs=[str(p.name) for _, p in refs],
             started=time.time())
     try:
+        from . import chapter_review     # the chapter's kept facts (a review wrote them), for the drawing and its check
         art, report, cost = artcheck.draw_checked(lambda text, r: generate(art_model(slug), text, r, key),
-                                                  prompt_for(spec, ctx, refs), refs, key, lettered=sfx or False,
+                                                  prompt_for(spec, ctx, refs) + chapter_review.facts_text(slug, n),
+                                                  refs, key, lettered=sfx or False,
                                                   stage=stager(slug, tag, n), keep=evalset.keeper(slug, "page", n),
                                                   words=[i["text"] for i in spec.get("items") or []
                                                          if i.get("type") != "sfx" and i.get("text")])
@@ -485,8 +487,7 @@ def place_lettering(slug, tag, pages=None, redo=False, tails_only=False):
             if c:
                 changes[i["i"]] = c
         if changes:
-            with _write_lock:      # every page's pass rewrites the one layouts.md
-                lettering.set_items(slug, n, changes)
+            lettering.set_items(slug, n, changes)      # holds the book's layouts.md lock
         return n, f"{len(changes)} of {len(want)} placed"
 
     out = {}
@@ -502,7 +503,6 @@ def place_tails(slug, tag, pages=None, redo=False):
 
 
 _lock_tails = threading.Lock()     # one pass at a time
-_write_lock = threading.Lock()     # one layouts.md write at a time
 
 
 def _safe(fn, n):

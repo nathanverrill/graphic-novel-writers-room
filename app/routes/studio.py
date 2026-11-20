@@ -372,6 +372,50 @@ def studio_page_layout(slug: str, n: int):
     return _st(studio.lay_out_page, slug, n)
 
 
+class StudioLayoutMany(BaseModel):
+    pages: list[int] | None = None
+    chapter: str | None = None      # a name from chapters.json, in place of pages
+
+
+@router.post("/api/studio/{slug}/layout")
+def studio_layout_many(slug: str, body: StudioLayoutMany):
+    """Lay out a chapter (or the pages named) at once: every page with a script and no layout."""
+    return _st(studio.lay_out_pages, slug, body.pages, body.chapter)
+
+
+@router.get("/api/studio/{slug}/layout")
+def studio_layout_jobs(slug: str, first: int, last: int):
+    """Each page's layout job, first..last."""
+    return _st(studio.layout_jobs, slug, list(range(first, last + 1)))
+
+
+# ---- chapter review: the chapter read as a whole, its problems as fixes to tick (app/chapter_review.py) ----
+
+from .. import chapter_review  # noqa: E402
+
+
+class ReviewApply(BaseModel):
+    ids: list[str]
+
+
+@router.post("/api/studio/{slug}/chapters/{name}/review")
+def chapter_review_start(slug: str, name: str):
+    """Review the chapter's drawn pages in the background (about $0.10 a page)."""
+    return _st(chapter_review.review, slug, name)
+
+
+@router.get("/api/studio/{slug}/chapters/{name}/review")
+def chapter_review_report(slug: str, name: str):
+    """The chapter's last review - facts, problems by page, fixes - and the job running on it."""
+    return _st(chapter_review.report, slug, name)
+
+
+@router.post("/api/studio/{slug}/chapters/{name}/review/apply")
+def chapter_review_apply(slug: str, name: str, body: ReviewApply):
+    """Run the ticked fixes, then review the fixed pages again. Nothing is approved."""
+    return _st(chapter_review.apply, slug, name, body.ids)
+
+
 @router.post("/api/studio/{slug}/pages/{n}/draw")
 def studio_page_draw(slug: str, n: int):
     """Draw one laid-out page that isn't drawn yet."""

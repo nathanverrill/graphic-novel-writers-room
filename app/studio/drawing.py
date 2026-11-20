@@ -12,6 +12,8 @@ from . import onepage, shelf
 
 DRAW_SECONDS = 120      # a page's draw, check and lettering when the book has no timings yet
 _layout_jobs = jobs.JobTable("studio.layout")
+LAYOUT_WORKERS = max(1, int(os.getenv("LAYOUT_WORKERS") or 8))   # pages whose layout is being asked for at once
+_layout_slots = threading.BoundedSemaphore(LAYOUT_WORKERS)
 
 LAYOUT_ASK = """You are the layout artist of {title}. Lay out page {n} only, as one ```layout block of JSON.
 
@@ -80,27 +82,47 @@ def lay_out_page(slug, n):
     return onepage.page_state(slug, n)
 
 
+def chapter_pages(slug, chapter):
+    """The page numbers of a chapter named in chapters.json."""
+    from .versioning import chapters
+    c = next((c for c in chapters(slug) if c["name"].lower() == str(chapter).strip().lower()), None)
+    if not c:
+        raise FileNotFoundError(f"no chapter {chapter!r} in chapters.json")
+    return list(range(int(c["first"]), int(c["last"]) + 1))
+
+
+def lay_out_pages(slug, pages=None, chapter=None):
+    """Lay out every page given (or every page of the chapter) that has a script and no layout yet,
+    LAYOUT_WORKERS at a time. Each page is lay_out_page's own job, so the page view shows it; the
+    model calls run side by side and only the write to layouts.md takes turns (projects.layouts_lock).
+    {"started": [n], "skipped": {n: why}}"""
+    targets = chapter_pages(slug, chapter) if chapter else sorted({int(n) for n in pages or []})
+    if not targets:
+        raise ValueError("name the pages or the chapter to lay out")
+    laid = {s["page"] for s in render.book(slug)}
+    started, skipped = [], {}
+    for n in targets:
+        if n in laid:
+            skipped[n] = "already laid out"
+            continue
+        try:
+            lay_out_page(slug, n)
+            started.append(n)
+        except ValueError as e:
+            skipped[n] = str(e)
+    return {"started": started, "skipped": skipped}
+
+
+def layout_jobs(slug, pages):
+    """Each page's layout job: {n: {"state", "cost" | "error"}}, {} for a page never laid out here."""
+    return {n: _layout_jobs.get((slug, n)) or {} for n in pages}
+
+
 def _lay_out(slug, n, script, msgs, key, side):
-    jk, t0, spent = (slug, n), time.time(), 0.0
+    jk, t0 = (slug, n), time.time()
     try:
-        for _ in range(2):
-            reply, cost = riff._ask(msgs, key, max_tokens=6000)
-            spent += cost or 0
-            specs, errors = thumbnails.parse_layouts(reply if "```layout" in reply else f"```layout\n{reply}\n```")
-            if not specs:
-                problem = "; ".join(errors) or "no layout block"
-            else:
-                spec = {**specs[0], "page": n, "side": specs[0].get("side") or side}
-                said = _norm(script)
-                changed = [i.get("text", "") for i in spec.get("items") or []
-                           if i.get("type") in thumbnails.LETTERING and _norm(i.get("text", "")) not in said]
-                problem = ("these words aren't the script's: " + " | ".join(changed)) if changed else ""
-            if not problem:
-                break
-            msgs += [{"role": "assistant", "content": reply},
-                     {"role": "user", "content": f"Not kept - {problem}. Write the block again with the script's exact words."}]
-        else:
-            raise ValueError(f"the layout wasn't kept: {problem}")
+        with _layout_slots:
+            spent, spec = _ask_layout(slug, n, script, msgs, key, side)
         _add_layout(slug, n, spec)
         usage.ledger(slug, "studio", "page-layout", riff.MODEL, spent, time.time() - t0, page=n)
         _layout_jobs[jk] = {"state": "done", "cost": spent}
@@ -108,18 +130,45 @@ def _lay_out(slug, n, script, msgs, key, side):
         _layout_jobs[jk] = {"state": "failed", "error": str(e)[:300]}
 
 
+def _ask_layout(slug, n, script, msgs, key, side):
+    """(cost, spec): the model's layout for page n, asked again once if its words aren't the script's."""
+    spent = 0.0
+    for _ in range(2):
+        reply, cost = riff._ask(msgs, key, max_tokens=6000)
+        spent += cost or 0
+        specs, errors = thumbnails.parse_layouts(reply if "```layout" in reply else f"```layout\n{reply}\n```")
+        if not specs:
+            problem = "; ".join(errors) or "no layout block"
+        else:
+            spec = {**specs[0], "page": n, "side": specs[0].get("side") or side}
+            said = _norm(script)
+            changed = [i.get("text", "") for i in spec.get("items") or []
+                       if i.get("type") in thumbnails.LETTERING and _norm(i.get("text", "")) not in said]
+            problem = ("these words aren't the script's: " + " | ".join(changed)) if changed else ""
+        if not problem:
+            break
+        msgs += [{"role": "assistant", "content": reply},
+                 {"role": "user", "content": f"Not kept - {problem}. Write the block again with the script's exact words."}]
+    else:
+        raise ValueError(f"the layout wasn't kept: {problem}")
+    return spent, spec
+
+
 def _add_layout(slug, n, spec):
     """Page n's block into layouts.md, in page order. The file keeps its time, so a run does not
     take the new page for a change to every drawn page and redraw them."""
     path = projects.project_dir(slug) / "layouts.md"
-    md = path.read_text() if path.is_file() else f"# {shelf.title(slug)} — Layouts\n"
     section = f"## Page {n} ({spec['side']})\n\n```layout\n{json.dumps(spec, ensure_ascii=False, indent=1)}\n```\n\n"
-    later = [m for m in re.finditer(r"^## Page (\d+)\b", md, re.M) if int(m.group(1)) > n]
-    md = md[:later[0].start()] + section + md[later[0].start():] if later else md.rstrip("\n") + "\n\n" + section
-    times = path.stat() if path.is_file() else None
-    projects.write_artifact(slug, "layouts.md", md)
-    if times:
-        os.utime(path, (times.st_atime, times.st_mtime))
+    with projects.layouts_lock(slug):      # pages laid out at once each add their block, none lost
+        md = path.read_text() if path.is_file() else f"# {shelf.title(slug)} — Layouts\n"
+        if any(s["page"] == n for s in thumbnails.parse_layouts(md)[0]):
+            raise ValueError(f"page {n} is already laid out")
+        later = [m for m in re.finditer(r"^## Page (\d+)\b", md, re.M) if int(m.group(1)) > n]
+        md = md[:later[0].start()] + section + md[later[0].start():] if later else md.rstrip("\n") + "\n\n" + section
+        times = path.stat() if path.is_file() else None
+        projects.write_artifact(slug, "layouts.md", md)
+        if times:
+            os.utime(path, (times.st_atime, times.st_mtime))
 
 
 def draw_page(slug, n):

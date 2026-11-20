@@ -148,12 +148,17 @@ from .onepage import (  # noqa: F401
 from .drawing import (  # noqa: F401
     DRAW_SECONDS,
     LAYOUT_ASK,
+    LAYOUT_WORKERS,
     _add_layout,
+    _ask_layout,
     _lay_out,
     _layout_block,
     _layout_jobs,
     _layout_rules,
     _norm,
+    chapter_pages,
     draw_page,
     lay_out_page,
+    lay_out_pages,
+    layout_jobs,
 )

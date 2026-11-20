@@ -11,6 +11,7 @@ them. Two files per page:
 Change a line and only the SVG is redrawn — the art never moves, and the words are exactly
 what you typed. Everything is in page fractions (0-1), so the overlay fits any resolution.
 """
+import functools
 import html
 import json
 import os
@@ -423,6 +424,16 @@ def _layer(spec, ctx, rects, scale):
 
 # ---- reading and writing the layout's text ---------------------------------------------
 
+def _holds_layouts(fn):
+    """Run fn holding the book's lock on layouts.md (projects.layouts_lock): its read of the page's
+    block and its write of the file are one step, so two edits at once both land."""
+    @functools.wraps(fn)
+    def run(slug, *args, **kw):
+        with projects.layouts_lock(slug):
+            return fn(slug, *args, **kw)
+    return run
+
+
 def page_spec(slug, page, version=None):
     specs, _ = thumbnails.parse_layouts(projects.read_artifact(slug, "layouts.md", version))
     return next((s for s in specs if s.get("page") == page), None)
@@ -433,6 +444,7 @@ def page_items(slug, page, version=None):
     return items(spec) if spec else []
 
 
+@_holds_layouts
 def set_items(slug, page, changes):
     """changes: {item index: {"text" | "at" | "x","y" | "type" | "speaker" | "size" | "invert"}}.
     Rewrites that page's block in layouts.md."""
@@ -497,6 +509,7 @@ def set_items(slug, page, changes):
     return spec
 
 
+@_holds_layouts
 def add_item(slug, page, item):
     """A new balloon, caption, location header or sound effect on the page. Returns its index."""
     kind = item.get("type")
@@ -549,6 +562,7 @@ def moves_in(text):
     return out
 
 
+@_holds_layouts
 def apply_moves(slug, text, locked=()):
     """Move balloons and captions as the Letterer asked in lettering.md. Only the position of a
     lettering item changes - never its words, never a figure, never a locked page. Returns
@@ -586,6 +600,7 @@ def apply_moves(slug, text, locked=()):
     return done
 
 
+@_holds_layouts
 def delete_item(slug, page, index):
     """Drop one balloon, caption or sound effect from the page."""
     spec = page_spec(slug, page)
@@ -604,6 +619,7 @@ def delete_item(slug, page, index):
     return spec
 
 
+@_holds_layouts
 def write_spec(slug, page, spec):
     """Save the page's layout block, and redraw the sketch, which is drawn from it. layouts.md keeps
     its time: a lettering edit is not a new layout, so a run must not redraw the drawn pages for it.

@@ -390,12 +390,28 @@ def read_reference(slug, name, version=None):
     return found.read_text() if found else None
 
 
+_layouts_locks = {}
+_layouts_guard = threading.Lock()
+
+
+def layouts_lock(slug):
+    """The book's lock on layouts.md. Every read-edit-write of the file holds it: a layout added,
+    a balloon moved, a placement pass, a run's whole-file write. Without it two writers that read the
+    file at the same moment each write back their own copy, and the first one's change is lost.
+    Re-entrant, so a writer that calls another writer doesn't wait on itself."""
+    with _layouts_guard:
+        return _layouts_locks.setdefault(slug, threading.RLock())
+
+
 def write_artifact(slug, name, content, desk=PROD):
     """Manual edit of the working copy (the next run's version will include it). Pages approved in
     the proof keep their layout blocks whoever writes layouts.md."""
     if name == "layouts.md" and desk == PROD:
         from . import proof
-        content = proof.keep_saved(slug, content)
+        with layouts_lock(slug):
+            content = proof.keep_saved(slug, content)
+            (project_dir(slug, desk) / check_name(name)).write_text(content)
+        return
     (project_dir(slug, desk) / check_name(name)).write_text(content)
     _bible_changed(slug, name, desk)
 
@@ -526,7 +542,8 @@ def restore_version(slug, version, desk=PROD):
         shutil.copyfile(src, root / name)
     if desk == PROD and "layouts.md" in files:      # pages not being edited keep their saved layouts
         from . import proof
-        (root / "layouts.md").write_text(proof.keep_saved(slug, (root / "layouts.md").read_text()))
+        with layouts_lock(slug):
+            (root / "layouts.md").write_text(proof.keep_saved(slug, (root / "layouts.md").read_text()))
 
 
 class Round:

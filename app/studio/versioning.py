@@ -101,8 +101,8 @@ def version_page(slug, vid, n):
 
 
 def chapters(slug):
-    """The book's parts for downloads, from production/chapters.json: [{"name", "first", "last"}]."""
-    p = projects.campaign_dir(slug) / "production" / "chapters.json"
+    """The book's parts for downloads, from comic/chapters.json: [{"name", "first", "last"}]."""
+    p = projects.project_dir(slug) / "chapters.json"
     try:
         return [c for c in json.loads(p.read_text()) if c.get("name") and int(c["first"]) <= int(c["last"])]
     except (OSError, ValueError, TypeError, KeyError):

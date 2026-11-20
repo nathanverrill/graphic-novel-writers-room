@@ -148,6 +148,18 @@
 .artcard .problems { font-size: .78rem; color: var(--muted); margin: .3rem 0 0; padding-left: 1.1rem; }
 dialog.final { border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.2rem; max-width: 30rem; }
 dialog.final::backdrop { background: rgba(0,0,0,.35); }
+dialog.review { max-width: 46rem; width: 92vw; }
+.rv-facts { font-size: .78rem; color: var(--muted); margin: .3rem 0 .6rem; }
+.rv-facts li { margin: .15rem 0; }
+.rv-list { max-height: 55vh; overflow: auto; border-top: 1px solid var(--line); }
+.rv-page { padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.rv-page > a { font-weight: 600; font-size: .8rem; }
+.rv-fix { display: flex; gap: .5rem; align-items: flex-start; font-size: .82rem; margin: .25rem 0 0 .2rem; }
+.rv-fix input[type=checkbox] { width: auto; flex: none; margin: .15rem 0 0; }
+.rv-fix > span:nth-child(3) { flex: 1; }
+.rv-fix .k { font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); min-width: 4.6rem; padding-top: .12rem; }
+.rv-fix .c { margin-left: auto; color: var(--muted); font-size: .74rem; white-space: nowrap; }
+.rv-fix ul { margin: .15rem 0 0; padding-left: 1rem; color: var(--muted); font-size: .76rem; }
 dialog.pv { max-width: 46rem; width: calc(100vw - 32px); }
 .pvlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .8rem; max-height: 70vh; overflow-y: auto; margin-top: .6rem; }
 .pvlist figure { margin: 0; border: 1px solid var(--line); border-radius: 6px; padding: .4rem; display: grid; gap: .35rem; }
@@ -280,6 +292,20 @@ dialog.pv { max-width: 46rem; width: calc(100vw - 32px); }
   <p class="note err-line"></p>
 </dialog>
 
+<dialog class="final review" id="review-dlg">
+  <h3 style="margin-top:0" id="review-title">Review chapter</h3>
+  <p class="note" id="review-said">Reads the chapter for facts that hold across its pages, then looks at each lettered page
+  against them and the script: facts broken, beats missing, balloons over faces, tails, reading order. About $0.10 a page.
+  Fixes are listed to tick; nothing changes until you apply them, and nothing is approved.</p>
+  <p class="note" id="review-status"></p>
+  <details id="review-facts-box" hidden><summary class="note">The chapter's facts</summary><ul class="rv-facts" id="review-facts"></ul></details>
+  <div class="rv-list" id="review-list"></div>
+  <div class="toolrow" style="margin-top:.8rem"><button id="review-apply" class="go" style="width:auto" disabled>Apply checked</button>
+  <button id="review-run" style="width:auto">Review</button>
+  <button class="dlg-close">Close</button></div>
+  <p class="note err-line"></p>
+</dialog>
+
 <dialog class="final" id="sugg-dlg">
   <h3 style="margin-top:0" id="sugg-title">Apply the suggestion</h3>
   <p class="note">The page's words are replaced by the suggested ones, all at once, and saved as the page's next version,
@@ -349,6 +375,8 @@ async function boot() {
   $("#versions").onclick = e => { e.preventDefault(); location.href = `/studio?b=${encodeURIComponent(slug)}&m=versions`; };
   $("#book-pdf").onclick = e => { e.preventDefault(); location.href = `/api/projects/${slug}/composite.pdf`; };
   $("#reader-close").onclick = closeReader;
+  $("#review-run").onclick = startReview;
+  $("#review-apply").onclick = applyReview;
   $("#art-go").onclick = redrawArt;
   $("#add-text").onkeydown = e => {    // Enter sends the words to the selected balloon
     if (e.key === "Enter" && sel != null && $("#add-text").value.trim()) {
@@ -372,12 +400,126 @@ async function loadBook() {
   $("#pages").onclick = e => {
     const v = e.target.closest("[data-view]");
     if (v) { e.preventDefault(); openReader(+v.dataset.view); return; }
+    const rv = e.target.closest("[data-review]");
+    if (rv) { e.preventDefault(); openReview(chaptersOf()[+rv.dataset.review]); return; }
+    const lo = e.target.closest("[data-layout]");
+    if (lo) { e.preventDefault(); layOutChapter(chaptersOf()[+lo.dataset.layout]); return; }
     const b = e.target.closest("button"); if (b) { page = +b.dataset.p; sel = null; loadPage(); }
   };
   const want = +(location.hash.replace("#", "") || new URLSearchParams(location.search).get("page") ||
                  localStorage.getItem("letter-page-" + slug) || (book.worked || [])[0] || pages[0]);
   page = pages.includes(want) ? want : (pages[0] ?? null);
   await loadPage();
+}
+
+// ---- a chapter at once: lay it out, review it (app/chapter_review.py) ----
+const layingOut = {};      // chapter name -> what its link says while its pages are laid out
+
+async function layOutChapter(c) {
+  if (layingOut[c.name]) return;
+  try {
+    const r = await api("POST", `/api/studio/${slug}/layout`, {chapter: c.name});
+    if (!r.started.length) { alert(Object.entries(r.skipped).map(([n, why]) => `page ${n}: ${why}`).join("\n") || "nothing to lay out"); return; }
+    const watch = async () => {
+      const jobs = await api("GET", `/api/studio/${slug}/layout?first=${c.first}&last=${c.last}`).catch(() => ({}));
+      const left = r.started.filter(n => (jobs[n] || {}).state === "running").length;
+      const failed = r.started.filter(n => (jobs[n] || {}).state === "failed");
+      if (left) { layingOut[c.name] = `laying out… ${r.started.length - left} of ${r.started.length}`; loadStrip(); setTimeout(watch, 3000); return; }
+      layingOut[c.name] = "";
+      await loadBook();
+      if (failed.length) alert(failed.map(n => `page ${n}: ${jobs[n].error}`).join("\n"));
+    };
+    layingOut[c.name] = "laying out…";
+    loadStrip();
+    watch();
+  } catch (e) { alert(e.message); }
+}
+
+let review = null, reviewTimer = null;     // the chapter in the review dialog
+
+async function openReview(c) {
+  review = c;
+  $("#review-title").textContent = `Review ${c.name}`;
+  $("#review-dlg .err-line").textContent = "";
+  $("#review-list").innerHTML = "";
+  $("#review-dlg").showModal();
+  await showReview();
+}
+
+const rvPath = () => `/api/studio/${slug}/chapters/${encodeURIComponent(review.name)}/review`;
+const money = v => `$${(+v || 0).toFixed(2)}`;
+const esc = t => String(t ?? "").replace(/[&<>"]/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[ch]));
+
+async function showReview() {
+  clearTimeout(reviewTimer);
+  if (!review || !$("#review-dlg").open) return;
+  let r;
+  try { r = await api("GET", rvPath()); } catch (e) { $("#review-dlg .err-line").textContent = e.message; return; }
+  const job = r.job || {}, rep = r.report, running = job.state === "running";
+  $("#review-run").disabled = running;
+  $("#review-run").textContent = rep ? "Review again" : "Review";
+  $("#review-status").textContent = running ? `${job.stage || "working"}… ${job.done || 0} of ${job.of || "?"} pages`
+    : job.state === "failed" ? `Failed: ${job.error}`
+    : rep ? `Reviewed ${new Date(rep.at * 1000).toLocaleString()} · ${rep.pages.length} pages · ${money(rep.cost)}` +
+            (rep.not_drawn.length ? ` · not drawn yet: ${rep.not_drawn.join(", ")}` : "") +
+            (rep.applied.length ? ` · fixes applied ${rep.applied.length} time${rep.applied.length > 1 ? "s" : ""}` : "")
+    : "Not reviewed yet.";
+  const errs = Object.entries(job.applied || {}).filter(([, v]) => v.error);
+  if (errs.length) $("#review-dlg .err-line").textContent = errs.map(([n, v]) => `page ${n}: ${v.error}`).join(" · ");
+  $("#review-facts-box").hidden = !(rep && rep.facts.length);
+  if (rep) $("#review-facts").innerHTML = rep.facts.map(f => `<li>${esc(f.fact)} <i>“${esc(f.quote)}”</i></li>`).join("");
+  if (!running && rep) drawFixes(rep);
+  if (running) { $("#review-apply").disabled = true; reviewTimer = setTimeout(showReview, 3000); }
+}
+
+function drawFixes(rep) {
+  const byPage = {};
+  for (const f of rep.fixes) (byPage[f.page] = byPage[f.page] || []).push(f);
+  const label = {lettering: "balloons", placement: "placement", redraw: "redraw", note: "note"};
+  $("#review-list").innerHTML = rep.pages.map(n => {
+    const fs = byPage[n] || [];
+    return `<div class="rv-page"><a href="#" data-goto="${n}">Page ${n}</a>` +
+      (fs.length ? fs.map(f => `<label class="rv-fix">${f.action ? `<input type="checkbox" data-fix="${f.id}" data-cost="${f.cost}" ${f.checked ? "checked" : ""}>` : `<span style="width:13px"></span>`}` +
+        `<span class="k">${label[f.kind] || f.kind}</span><span>${esc(f.what)}${f.detail && f.detail.length > 1 ? `<ul>${f.detail.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</span>` +
+        `<span class="c">${!f.action ? "for you" : f.kind === "redraw" ? "one redraw a page" : f.cost ? `~${money(f.cost)}` : "free"}</span></label>`).join("")
+        : `<div class="rv-fix"><span class="k">ok</span><span>nothing found</span></div>`) + `</div>`;
+  }).join("");
+  const sum = () => {
+    const on = [...document.querySelectorAll("#review-list [data-fix]:checked")];
+    const fix = id => rep.fixes.find(f => f.id === id);
+    const redrawn = new Set(on.map(x => fix(x.dataset.fix)).filter(f => f.kind === "redraw").map(f => f.page));
+    const cost = on.map(x => fix(x.dataset.fix)).filter(f => f.kind !== "redraw").reduce((a, f) => a + f.cost, 0)
+               + redrawn.size * (rep.fixes.find(f => f.kind === "redraw" && f.cost) || {cost: 0.6}).cost;   // one redraw a page
+    $("#review-apply").disabled = !on.length;
+    $("#review-apply").textContent = on.length ? `Apply ${on.length} checked (~${money(cost)})` : "Apply checked";
+  };
+  $("#review-list").onchange = sum;
+  $("#review-list").onclick = e => {
+    const g = e.target.closest("[data-goto]");
+    if (g) { e.preventDefault(); $("#review-dlg").close(); page = +g.dataset.goto; sel = null; loadPage(); }
+  };
+  sum();
+}
+
+async function startReview() {
+  $("#review-dlg .err-line").textContent = "";
+  try { await api("POST", rvPath()); } catch (e) { $("#review-dlg .err-line").textContent = e.message; }
+  showReview();
+}
+
+async function applyReview() {
+  const ids = [...document.querySelectorAll("#review-list [data-fix]:checked")].map(x => x.dataset.fix);
+  if (!ids.length) return;
+  $("#review-dlg .err-line").textContent = "";
+  try { await api("POST", rvPath() + "/apply", {ids}); } catch (e) { $("#review-dlg .err-line").textContent = e.message; return; }
+  await showReview();
+  const done = async () => {
+    const r = await api("GET", rvPath()).catch(() => null);
+    if (r && r.job && r.job.state === "running") { setTimeout(done, 4000); return; }
+    await loadStrip();
+    if (review && page >= review.first && page <= review.last) loadPage();
+  };
+  done();
 }
 
 function chaptersOf() {
@@ -397,7 +539,12 @@ async function loadStrip() {
     return `<button data-p="${n}" class="${s && s.approved && !s.editing ? "approved" : ""} ${s && s.editing ? "editing" : ""} ${(book.worked || []).includes(n) ? "worked" : ""}" title="page ${n}: ${stateWords(s)}">${n}</button>`; };
   $("#pages").innerHTML = chaptersOf().map((c, k) => { const ns = pages.filter(n => n >= c.first && n <= c.last);
     const ok = ns.filter(n => st(n) && st(n).approved && !st(n).editing).length;
-    return `<div class="chap"><b>${c.name}</b>${ns.map(btn).join("")}<span class="count">${ok} of ${ns.length} approved</span><a href="#" class="view" data-view="${k}">View chapter</a></div>`; }).join("");
+    const missing = (c.last - c.first + 1) - ns.length, drawn = ns.length > 0;   // the server says if none is drawn yet
+    return `<div class="chap"><b>${c.name}</b>${ns.map(btn).join("")}<span class="count">${ns.length ? `${ok} of ${ns.length} approved` : ""}</span>` +
+      (ns.length ? `<a href="#" class="view" data-view="${k}">View chapter</a>` : "") +
+      (drawn ? `<a href="#" class="view" data-review="${k}" title="Look at the chapter as a whole: facts, beats, balloons. About $0.10 a page">Review chapter</a>` : "") +
+      (missing > 0 && c.name !== "Pages" ? `<a href="#" class="view" data-layout="${k}" title="Lay out every page of this chapter that has a script, at once">${layingOut[c.name] || `Lay out ${missing} page${missing > 1 ? "s" : ""}`}</a>` : "") +
+      `</div>`; }).join("");
   for (const b of $("#pages").querySelectorAll("button")) b.toggleAttribute("aria-current", +b.dataset.p === page);
   $("#book-ver").textContent = `Book version ${book.major || 1}`;
 }

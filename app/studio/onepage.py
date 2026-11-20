@@ -512,7 +512,8 @@ def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
     refs = refs[:render.MAX_REFS]
     sfx = render.sfx_words(spec, ctx)
     evalset.fixed(slug, n, base, note, _script_of(slug, n), sfx or False, refs[1:])
-    prompt = (render.prompt_for(spec, ctx, refs) +
+    from .. import chapter_review
+    prompt = (render.prompt_for(spec, ctx, refs) + chapter_review.facts_text(slug, n) +
               f"\n\n**THE FIX.** Image 1 is this page as drawn now. Redraw it the same - same panels, "
               f"compositions, characters, colours and style - and change only this:\n{note}\n")
     _fix_jobs[jk] = {"state": "running", "started": time.time(), "note": note}
@@ -523,7 +524,7 @@ def fix_page(slug, n, note, letter_note="", kept=False, letter=False):
         try:
             img, report, cost = artcheck.draw_checked(
                 lambda text, r: render.generate(render.art_model(slug), text, r, key), prompt, refs, key,
-                script=f"{_script_of(slug, n)}\n\nThis drawing is a fix of the page: {note}", lettered=sfx or False,
+                script=f"{_script_of(slug, n)}{chapter_review.facts_text(slug, n)}\n\nThis drawing is a fix of the page: {note}", lettered=sfx or False,
                 stage=render.stager(slug, core.TAG, n), keep=evalset.keeper(slug, "fix", n))
             art.write_bytes(img)
             proof.keep_drawing(slug, n, "redrawn")
