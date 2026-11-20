@@ -19,6 +19,10 @@ def load(monkeypatch, **env):
         monkeypatch.delenv(k, raising=False)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
+    # boto3's default session keeps the first credentials it finds; an earlier test's fake keys
+    # would otherwise reach this store
+    import boto3
+    monkeypatch.setattr(boto3, "DEFAULT_SESSION", None)
     import store
     return importlib.reload(store)
 
