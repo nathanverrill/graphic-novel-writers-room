@@ -1,9 +1,12 @@
 # Writers' Room
 
-![Example art from a book produced in the room](examples/example-novel-art.png)
+![Page 55 of Prosperity in English and Brazilian Portuguese](examples/prosperity-p55-en-pt.jpg)
 
-*From a 24-page book produced end to end in the room — written, laid out, rendered and
-lettered. **[Download the full example as a PDF](examples/example-novel-art.pdf)** (24 pages).
+*Page 55 of* Prosperity *(story by Bob Hawkins), in English and Brazilian Portuguese. The art
+carries no words: each language is lettered on its own layer over the same drawing.*
+
+*Another example: a 24-page book produced end to end in the room — written, laid out, rendered
+and lettered. **[Download it as a PDF](examples/example-novel-art.pdf)** (24 pages).
 The example art is inspired by and generated based on characters created by students at the
 CU Boulder creative hackathon.*
 
