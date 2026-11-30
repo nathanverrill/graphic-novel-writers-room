@@ -5,11 +5,6 @@
 *Page 55 of* Prosperity *(story by Bob Hawkins), in English and Brazilian Portuguese. The art
 carries no words: each language is lettered on its own layer over the same drawing.*
 
-*Another example: a 24-page book produced end to end in the room — written, laid out, rendered
-and lettered. **[Download it as a PDF](examples/example-novel-art.pdf)** (24 pages).
-The example art is inspired by and generated based on characters created by students at the
-CU Boulder creative hackathon.*
-
 > **Prototype, not a product.** This is proof-of-concept code, developed at speed with
 > assistance from Claude Code. Elements have been user tested. It is not yet intended for
 > production use.
