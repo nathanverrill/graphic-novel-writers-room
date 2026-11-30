@@ -7,3 +7,4 @@ mcp>=2.2
 cairosvg>=2.7
 cryptography>=42   # locks each world's API key (app/aiconfig.py)
 pyyaml>=6          # agents/<name>.md frontmatter (app/agents.py)
+openpyxl>=3.1

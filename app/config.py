@@ -190,6 +190,7 @@ SETTINGS = [
     ("FINAL_WORKERS", "8", "pages lettered at once", False),
     ("LAYOUT_WORKERS", "8", "pages laid out at once", False),
     ("REVIEW_WORKERS", "8", "pages a chapter review looks at at once", False),
+    ("TRANSLATE_WORKERS", "5", "chapters translated at once", False),
     ("S3_ENDPOINT", "", "object store; blank = plain files", False),
     ("S3_BUCKET", "writers-room", "bucket", False),
     ("S3_REGION", "us-east-1", "region", False),
