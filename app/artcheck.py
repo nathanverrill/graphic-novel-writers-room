@@ -170,6 +170,19 @@ UNLETTERED_SFX = ("\n\nTHIS PAGE IS ART PLUS SOUND EFFECTS: balloons and caption
                   "screens are fine if spelled correctly.")
 
 
+# A book can ask for stricter checks (round-settings.json "art_check": "strict"): words on in-world
+# objects must be blank, and props are held to the script. What the script asks for on purpose
+# (an over-the-shoulder shot, a speaker looking away...) is not reported.
+STRICT = """
+THIS BOOK'S STRICTER RULES - they override anything above that calls these minor or fine:
+- Words drawn on in-world screens, signs, cards, labels or posters are MAJOR: these must be drawn blank (the words are lettered later). Sound effects listed for the page are the only lettering allowed in the art.
+- A worn item (a watch, a wrist band) on the wrong side is MAJOR, not a mirrored detail.
+- An object the script hasn't introduced yet, an object carried over from a scene that has ended, or the wrong count of a scripted object is MAJOR.
+- When the script or art notes ask for an over-the-shoulder shot, a speaker looking away, an object turned to the reader, or a state that differs from a character's reference (such as a robot's eyes dull before it wakes), that is the script, not a mistake: don't report it.
+"""
+SIGNS_FINE = " in-world signs and screens are fine if spelled correctly."
+
+
 WORD = re.compile(r"[a-z0-9']+")
 SCRIPT_ITEM = re.compile(r"^panel [^,\n]*, (\w+): [^:\n]*: (.+)$", re.M | re.I)    # onepage._script_of's lines
 
@@ -217,11 +230,15 @@ def drawn_words(found, words, sfx=""):
     return out
 
 
-def check(art, script, refs, key, model=MODEL, lettered=True, words=None):
+def check(art, script, refs, key, model=MODEL, lettered=True, words=None, strict=False):
     """lettered: True (the page carries all its lettering), False (art only), or the sound
     effects, as text, when the art carries those and nothing else. words: the page's balloon
-    and caption lines, which an art-only page must not show (else read from the script)."""
-    ask = ASK + ALWAYS + ("" if lettered is True else (UNLETTERED_SFX.format(sfx=lettered) if lettered else UNLETTERED) + TRANSCRIBE)
+    and caption lines, which an art-only page must not show (else read from the script).
+    strict: the book's stricter rules (STRICT)."""
+    tail = "" if lettered is True else (UNLETTERED_SFX.format(sfx=lettered) if lettered else UNLETTERED) + TRANSCRIBE
+    if strict:
+        tail = tail.replace(";" + SIGNS_FINE, ".") + STRICT
+    ask = ASK + ALWAYS + tail
     content = [{"type": "text", "text": ask + "\n\n=== THE SCRIPT FOR THIS PAGE ===\n\n" + (script or "(none)")}]
     for label, path in refs or []:
         content += [{"type": "text", "text": f"Reference: {label}"},
@@ -260,7 +277,7 @@ def fix_note(problems):
 
 
 def draw_checked(generate, prompt, refs, key, script=None, tries=TRIES, lettered=True, stage=None, keep=None,
-                 words=None):
+                 words=None, strict=False):
     """Draw, check, redraw with the problems named. Keeps the drawing with the fewest major problems.
     stage(name, attempt), if given, hears "drawing" and "checking" as each try moves on.
     keep(drawn, script, refs, lettered, model), if given, gets every attempt as (art, report, kept)
@@ -272,7 +289,7 @@ def draw_checked(generate, prompt, refs, key, script=None, tries=TRIES, lettered
         stage("drawing", attempt)
         art, cost = generate(prompt + note, refs)
         stage("checking", attempt)
-        report = check(art, script or prompt, refs, key, lettered=lettered, words=words)
+        report = check(art, script or prompt, refs, key, lettered=lettered, words=words, strict=strict)
         total += (cost or 0) + (report.get("cost") or 0)
         majors = sum(p.get("severity") == "major" for p in report["problems"])
         history.append({"attempt": attempt, "majors": majors, "problems": report["problems"], "error": report.get("error")})
