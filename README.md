@@ -1576,3 +1576,8 @@ tool to complain about, and the feed says which happened.
   that can reach them can read and write your books.
 - With the object store, up to `S3_SYNC_SECONDS` of writes can be lost if the app container is killed without a clean stop.
 - Live runs are tracked in memory: restarting the server during a run ends it. The run's round keeps everything written up to that point, but its status stays `running`.
+
+## License and credits
+
+- **Software:** Copyright (c) 2026 Nathan Verrill. Free to use, change and share for any noncommercial purpose, under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Keep the `Required Notice` line with any copy. Commercial use needs a separate license from the copyright holder.
+- **Story:** the Prosperity story, its characters and its world are Copyright (c) Bob Hawkins, all rights reserved. They are not covered by the software license.
